@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "package_version": "0.13.0",
+  "package_version": "0.13.1",
   "kind": "wnn-sync-unified-client",
   "modules": [
     "wnn-sync-scheduler",
@@ -64,13 +64,13 @@
     "README.md": "8d55f01525400c1a48ba6a95a5fc1d5aca4eee1586d1ac3416d996fbdcf646e6",
     "build-helpers.py": "47ee3a904674ccc9504c424c40066c168d8631a939fd76a39856f5719cd58010",
     "fixed-frequency-auto-trial.el": "cbb1f618a3d17161696a005536154515ccfa5646c9b5ec372f1651ef5e05d9e2",
-    "fixed-frequency-special-pilot.el": "dd41a80cf134bc671017503f22b9e27e030149615a5bc1d4047066069369ad5a",
-    "helpers/fixed-frequency/manifest.json": "b6c9c3b97dbb37e76c6679f975985ab9be7f710f17309f0ced6036d82eed7a8f",
+    "fixed-frequency-special-pilot.el": "d1417a1742f90863e019f3f3d7ae7fd396844eb3ccca386539dd9ab9367b29c5",
+    "helpers/fixed-frequency/manifest.json": "dae8a20afb733cf96260a17223de2f8f36a7cf864f14c9773a89a82ffa54bcf9",
     "helpers/fixed-frequency/tools/check-fixed-frequency-live-binding.py": "9683729fde0c3173e52181287b7bd325d4105e55f0ac7e27e2822e456d8e6770",
     "helpers/fixed-frequency/tools/fixed-frequency-application.py": "7a2641950578c9bc6b06fcc62a6e6e8179fa13626ad73e62d7798197af6c4389",
     "helpers/fixed-frequency/tools/fixed-frequency-apply-plan.py": "5462ada393c1fe63e05db6a9f65ef76a38366f1869d81c7ac1b0cf36873a5f2c",
     "helpers/fixed-frequency/tools/fixed-frequency-catalog-pilot.py": "84ab413d4cb67984fbc3d6511cbb1efc0a95442923f08185d393ddf71b2cf8dc",
-    "helpers/fixed-frequency/tools/fixed-frequency-checkpoint.py": "a32af946e55a7feb49f7f515f342431a9b584cacecd4e5441833f2de1c6733b3",
+    "helpers/fixed-frequency/tools/fixed-frequency-checkpoint.py": "f46e8969a14663df430a517090eac0f3958e85b52ccbfee8c40d24743bfc3229",
     "helpers/fixed-frequency/tools/fixed-frequency-client-state.py": "16a3a39b02ad3b44f64b22f35cebde62742bf60c1165e300c8f617b775acc99f",
     "helpers/fixed-frequency/tools/fixed-frequency-exchange.py": "4799c07b14ac76a5a54cfbfbf0bf020ca4235a903018f98f5a9759208ee3f631",
     "helpers/fixed-frequency/tools/fixed-frequency-initial-join.py": "ce525670fcd65c633b69ae3ff220c031c61fec5709c1cfd578f0ae929041a8af",
@@ -80,7 +80,7 @@
     "helpers/fixed-frequency/tools/fixed-frequency-modules.py": "60ed32b3421126cac2bc11997d02cbcf0c6b4097a59f41ebf6a82526ecd424ef",
     "helpers/fixed-frequency/tools/fixed-frequency-observer.py": "f53549153245f541a986503e28f5d5e0c05fb5282751f3af8f4f01ae1dca70bd",
     "helpers/fixed-frequency/tools/fixed-frequency-receipt-protocol.py": "50f181207f9009c307e10c6559f0c691261fe34e7f2b38de57c12d0a2b7a8ab8",
-    "helpers/fixed-frequency/tools/fixed-frequency-recover-only.py": "1061a32e34b046fedd61fa7718c2fcf07d167d060a9b925d5e6c5b28ea9282ae",
+    "helpers/fixed-frequency/tools/fixed-frequency-recover-only.py": "605add5c65ba483b327a07e43aa6e0f14f6ec0dfaea61ce4846d858ff926b0b3",
     "helpers/fixed-frequency/tools/fixed-frequency-snapshot.c": "7ea742b3b6260f503ad0350f695216f3afcb3bb98ec4efcdb302df2cfc1d5724",
     "helpers/fixed-frequency/tools/fixed-frequency-special-pilot.py": "5319fb4214b42466a663221084837e96870389f81ff53198aa6b8ed09d52968a",
     "helpers/fixed-frequency/tools/fixed-frequency-standard-application.py": "fbd3bbca76cb4dfee51c4cc7a443c66692f541ed774464a363f086442be6a14e",
@@ -148,7 +148,7 @@
     "wnn-sync-frequency-write.el": "4da6d7bad59f6d77454eca99ceedcb616338c3232abc7932e2335d8321b7433b",
     "wnn-sync-health.el": "35d2c7c3dac8186224ef514c8e200402e1c780f14aada3342677d9b88b4004e8",
     "wnn-sync-mode-line.el": "4426fa2365d92d55ff0e2ee1c03c6637385d582dc8f6fa92d773b1f29c2ca116",
-    "wnn-sync-pkg.el": "a3415269e87fe0f236268849d0529d9037a01f9b738342ca47c8a684fe5a9396",
+    "wnn-sync-pkg.el": "8f50287dd128e912b55e6353328d101327125f6add0b1d455f3c8e7fc49fa34a",
     "wnn-sync-runtime.el": "c2c4735f3f61926061b35d63ea40910c79a536653039a03b7c19ff026be9b328",
     "wnn-sync-scheduler.el": "88dc85a414e4aa45ea963e6657107ac097949467ce691a3afb7ae5d163ee6c6f",
     "wnn-sync-setup.el": "0f8f852e87fffaec3aba871d1b93691d101d6023b031bf1b7ed316cf1efe703f",
@@ -158,7 +158,7 @@
     "wnn-sync-ud-import.el": "63de9264188d605ec1947bb10ac50cab41c23217eb354a9481dba4718ba0c190",
     "wnn-sync-vocabulary-lock.el": "2b4532989511bd16fe5d7eaf208fae0a6275201d9c0a04cb975ce12335fd4fc1",
     "wnn-sync-word-origin.el": "03e43aa6bc4f3564365898e7355b78f83377f71298a5c0628b5efc3834b51752",
-    "wnn-sync.el": "fa4c966d03d6139c05170aaf4fa5e6589894da05cd29675904fb8227b3f172ad"
+    "wnn-sync.el": "081a86ab4d396acae30d7e10ec17e6f1406b29f04e22f82e5a5372bb2731a262"
   },
   "public_source_preview": true
 }

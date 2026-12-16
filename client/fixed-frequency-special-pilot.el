@@ -114,7 +114,7 @@
            wnn-fixed-special-pilot--modes (plist-get job :wanted))
   (dolist (entry (plist-get job :schedule)) (set (car entry) (cdr entry))))
 
-(defun wnn-fixed-special-pilot-report (&optional quiet)
+(defun wnn-fixed-special-pilot-report (&optional quiet force-display)
   (interactive)
   (let ((job wnn-fixed-special-pilot--job))
     (unless job (user-error "試験はまだ開始していません"))
@@ -202,7 +202,7 @@
                               report (if (plist-get job :catalog) "wnn-fixed-catalog-incoming-20261208" "wnn-fixed-special-incoming-20261208")
                               (system-name) (file-name-nondirectory (directory-file-name (file-name-directory report)))))))))
       (special-mode)
-      (unless (or quiet (and (plist-get job :quiet)
+      (unless (or quiet (and (not force-display) (plist-get job :quiet)
                              (not (called-interactively-p 'interactive))))
         (display-buffer (current-buffer))))
     (list :status (plist-get job :status) :report (plist-get job :report))))
@@ -411,7 +411,8 @@
 (defun wnn-fixed-catalog-cycle-report ()
   "Show the live cycle, or persistent observations after an Emacs restart."
   (interactive)
-  (if wnn-fixed-special-pilot--job (wnn-fixed-special-pilot-report)
+  (if wnn-fixed-special-pilot--job
+      (wnn-fixed-special-pilot-report nil t)
     (require 'wnn-sync-health)
     (call-interactively #'wnn-sync-health-status)))
 (provide 'fixed-frequency-special-pilot)

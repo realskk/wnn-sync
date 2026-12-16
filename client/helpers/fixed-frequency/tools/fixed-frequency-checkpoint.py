@@ -29,6 +29,7 @@ module=load('checkpoint_transfer','fixed-frequency-transfer.py')
 obs=module.observer_module
 ReviewRequired=obs.ReviewRequired
 MAX_FILES=4096
+MAX_CLEANUP_FILES=512
 MAX_BYTES=128*1024*1024
 CANDIDATE=re.compile(r'[0-9a-f]{32}(?:\.bin|\.saved\.bin|\.batch\.json|\.application\.json)')
 
@@ -125,13 +126,17 @@ class Checkpoint:
             meta=self.transfer._meta(connection)
             if meta['generation']!=state['generation'] or json.loads(meta['head'])!=state['head']:
                 raise ReviewRequired('Consume pending observations before checkpoint')
-        keep=self._protected(state,application);files=[];count=0
-        for path in self.root.iterdir():
-            self._poll()
-            count+=1
-            if count>MAX_FILES:raise ReviewRequired('Directory exceeds checkpoint scan bound')
-            if CANDIDATE.fullmatch(path.name) and path.name not in keep:
-                files.append(dict(name=path.name,signature=self._signature(path.name)))
+        keep=self._protected(state,application);files=[]
+        # Diagnostic archives are retained and can outnumber the cleanup budget.
+        # Bound the deletion plan, not the lifetime size of this directory.
+        # scandir avoids stat calls on unrelated history; polling permits input,
+        # deadline and cancellation checks even while traversing a large history.
+        with os.scandir(self.root) as entries:
+            for entry in entries:
+                self._poll()
+                if CANDIDATE.fullmatch(entry.name) and entry.name not in keep:
+                    files.append(dict(name=entry.name,signature=self._signature(entry.name)))
+                    if len(files)>=MAX_CLEANUP_FILES:break
         new=dict(state,generation=uuid.uuid4().hex,head=None,pending_count=0)
         return dict(version=1,pin=self.observation.pin,sharing=self.transfer.sharing,
             phase='prepared',old=state,new=new,files=files,

@@ -10,6 +10,16 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def runtime_root(root, home):
+    """Installed package workers run inside the verified native runtime.
+
+    The old standalone recovery bundle has no native binaries; retain its
+    legacy installed-helper lookup, rather than requiring legacy paths for
+    package.el installations.
+    """
+    return root if (root/'bin').is_dir() else home/'.elisp/wnn-sync/helpers/fixed-frequency'
+
+
 def main():
     manifest_path = ROOT/('bundle.json' if (ROOT/'bundle.json').exists() else 'manifest.json')
     manifest = json.loads(manifest_path.read_text())['files']
@@ -21,7 +31,7 @@ def main():
     pilot = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(pilot)
     # Python部品はこの一式、C補助は端末内の通常配置のhash固定版を使う。
-    pilot.ROOT = Path.home()/'.elisp/wnn-sync/helpers/fixed-frequency'
+    pilot.ROOT = runtime_root(ROOT, Path.home())
     pilot.PROFILE_ROOT = Path.home()/'.emacs.d/wnn-sync/fixed-frequency/client'
     pilot.DAILY = True
     work = Path(sys.argv[1]).resolve(strict=True)
