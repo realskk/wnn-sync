@@ -12,6 +12,7 @@
 (require 'seq)
 (require 'wnn-sync)
 (require 'wnn-sync-scheduler)
+(require 'wnn-sync-runtime)
 (defgroup wnn-sync-ud-audit nil "Find local ud words outside shared history." :group 'wnn-sync)
 (defcustom wnn-sync-ud-audit-program nil
   "Native reader override. Nil uses the helper installed with this package."
@@ -183,7 +184,7 @@ Initially opt-in until the read-only audit has been verified on each platform."
                      ("observed_latest_sequence" . :null) ("history_complete" . :false)
                      ("history_observed_at" . :null)))))
 (defun wnn-ua--program ()
-  (or wnn-sync-ud-audit-program (expand-file-name "helpers/ud-audit/bin/ud-audit-snapshot" wnn-ua--directory)))
+  (or wnn-sync-ud-audit-program (wnn-sync-runtime-path "ud-audit/bin/ud-audit-snapshot")))
 (defun wnn-ua--worker ()
   (let ((packaged (expand-file-name "helpers/ud-audit/tools/ud-audit-run.py" wnn-ua--directory)))
     (if (file-exists-p packaged) packaged (expand-file-name "tools/ud-audit-run.py" wnn-ua--directory))))

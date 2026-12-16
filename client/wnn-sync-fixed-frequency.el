@@ -2,6 +2,7 @@
 ;; Copyright (C) 2026 realskk
 ;; SPDX-License-Identifier: GPL-2.0-or-later
 (require 'wnn-sync-frequency-auto)
+(require 'wnn-sync-runtime)
 (defgroup wnn-sync-fixed-frequency nil "Fixed dictionary frequency sharing." :group 'wnn-sync)
 (defcustom wnn-sync-fixed-frequency-at-startup t
   "Enable installed fixed-frequency sharing after ud-frequency scheduling starts."
@@ -35,7 +36,7 @@
                  (or (member (plist-get wnn-fixed-special-pilot--job :status) '("running" "waiting-idle"))
                      (plist-get wnn-fixed-special-pilot--job :paused)))
         (user-error "前の固定辞書処理を終了・回復してから通常起動してください"))
-      (let* ((unified (expand-file-name "helpers/fixed-frequency/" wnn-fixed-frequency--library-directory))
+      (let* ((unified (wnn-sync-runtime-path "fixed-frequency/"))
              (root (if (file-directory-p unified) unified
                      (expand-file-name wnn-fixed-frequency--release-directory wnn-fixed-frequency--library-directory)))
              (lisp (if (file-directory-p unified) wnn-fixed-frequency--library-directory

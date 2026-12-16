@@ -42,19 +42,19 @@ class ReleaseFetchTests(unittest.TestCase):
         source = b'; update entry\n'
         manifest = dict(package_version=version, kind='wnn-sync-unified-client',
                         contains_host_state=False,
-                        files={'install.el': hashlib.sha256(source).hexdigest()})
-        return [('wnn-sync-0.12.0/install.el', source, tarfile.REGTYPE),
+                        files={'wnn-sync-pkg.el': hashlib.sha256(source).hexdigest()})
+        return [('wnn-sync-0.12.0/wnn-sync-pkg.el', source, tarfile.REGTYPE),
                 ('wnn-sync-0.12.0/manifest.json', json.dumps(manifest).encode(), tarfile.REGTYPE)]
 
     def test_checked_sources(self):
         root = fetch.unpack(self.archive(self.sources()), self.work, '0.12.0')
-        self.assertEqual((root / 'install.el').read_bytes(), b'; update entry\n')
-        self.assertEqual((root / 'install.el').stat().st_mode & 0o777, 0o600)
+        self.assertEqual((root / 'wnn-sync-pkg.el').read_bytes(), b'; update entry\n')
+        self.assertEqual((root / 'wnn-sync-pkg.el').stat().st_mode & 0o777, 0o600)
 
     def test_links_traversal_duplicate_and_wrong_root_rejected_before_extract(self):
         for entry in [('wnn-sync-0.12.0/link', b'', tarfile.SYMTYPE),
                       ('wnn-sync-0.12.0/../outside', b'x', tarfile.REGTYPE),
-                      ('other/install.el', b'x', tarfile.REGTYPE),
+                      ('other/wnn-sync-pkg.el', b'x', tarfile.REGTYPE),
                       self.sources()[0]]:
             with self.subTest(entry=entry):
                 with self.assertRaises(ValueError):

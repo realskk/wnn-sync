@@ -9,4 +9,6 @@
 ;; Passwords belong in auth-source, never in this file.
 ;; First make and commit a Tamago conversion, then M-x wnn-sync-now.
 ;; Enable automatic work only after inspecting the local and server setup.
-;; (wnn-sync-auto-mode 1)
+;; (wnn-sync-mode 1)
+;; M-x wnn-sync-setup reports helper readiness and existing enrollment.
+;; Build native helpers with M-x wnn-sync-build-helpers before enabling.

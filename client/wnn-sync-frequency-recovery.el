@@ -1,6 +1,7 @@
 ;;; wnn-sync-frequency-recovery.el --- Recover durable writes before scheduling -*- lexical-binding: t; -*-
 ;; Copyright (C) 2026 realskk
 ;; SPDX-License-Identifier: GPL-2.0-or-later
+(require 'wnn-sync-runtime)
 (require 'cl-lib)
 (require 'json)
 (require 'wnn-sync-scheduler)
@@ -111,7 +112,7 @@ issues recovery RPC on the shared Tamago connection."
       (unless (and (eq owner (plist-get wnn-sync-frequency-recovery--job :owner))
                    (eq kind (plist-get wnn-sync-frequency-recovery--job :kind)))
         (error "別の回復記録を保持しています"))
-    (let* ((runtime (expand-file-name "helpers/fixed-frequency/" wnn-sync-frequency-recovery--library))
+    (let* ((runtime (wnn-sync-runtime-path "fixed-frequency/"))
            (worker (if (eq kind 'ud)
                        (expand-file-name "wnn-sync-frequency-recovery-worker.el" wnn-sync-frequency-recovery--library)
                      (expand-file-name "tools/fixed-frequency-recover-only.py" runtime)))

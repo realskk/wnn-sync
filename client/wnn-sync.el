@@ -4,7 +4,7 @@
 ;; Author: realskk
 ;; URL: https://github.com/realskk/wnn-sync
 ;; SPDX-License-Identifier: GPL-2.0-or-later
-;; Version: 0.12.0
+;; Version: 0.13.0
 ;; Package-Requires: ((emacs "30.1"))
 ;; Keywords: languages, convenience
 ;;
@@ -30,6 +30,8 @@
 (add-to-list 'load-path wnn-sync--library-directory)
 
 (require 'cl-lib)
+(autoload 'wnn-sync-mode "wnn-sync-setup" "Start configured WnnSync services." t)
+(autoload 'wnn-sync-setup "wnn-sync-setup" "Show setup readiness." t)
 (autoload 'wnn-sync-build-helpers "wnn-sync-build" "Build native WnnSync helpers." t)
 (require 'wnn-sync-scheduler)
 (require 'wnn-sync-health)

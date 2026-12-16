@@ -62,8 +62,8 @@ def unpack(archive, work, version):
               for p in root.rglob('*') if p.is_file() and p != root / 'manifest.json'}
     if actual != manifest['files']:
         raise ValueError('Release manifest differs')
-    if not (root / 'install.el').is_file():
-        raise ValueError('Update entry missing')
+    if not (root / 'wnn-sync-pkg.el').is_file():
+        raise ValueError('Emacs package metadata missing')
     return root
 
 
@@ -88,8 +88,8 @@ def fetch(version, expected_sha256):
         raise ValueError('Archive checksum differs: ' + str(work))
     root = unpack(archive, work, version)
     print('取得・検証のみ完了。現用コード・設定・辞書は変更していません。')
-    print('Emacsで評価（既存の通常配置済み端末のみ）:')
-    print('(progn (load-file ' + json.dumps(str(root / 'install.el')) + ') (wnn-sync-install-client))')
+    print('Emacsで評価（旧手動配置からは先に移行が必要）:')
+    print('(package-install-file ' + json.dumps(str(archive)) + ')')
     return root
 
 
