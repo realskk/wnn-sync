@@ -46,7 +46,7 @@ FreeBSDではFreeWnnのパッケージ、Ubuntuでは`freewnn-jserver`と`libwnn
 
 ## Emacsコードのインストール
 
-GitHub Releasesから`wnn-sync-0.13.0.tar`を取得し、`M-x package-install-file`で選択します。GNU ELPA/MELPAへの登録はまだ行っていません。
+GitHub Releasesから、導入する版のクライアント用tar（`wnn-sync-0.x.x.tar`）を取得し、`M-x package-install-file`で選択します。`0.x.x`は対象の版番号に読み替えてください。`-source.tar.gz`はサーバーを含むソース一式で、Emacsへ入れるtarとは別です。GNU ELPA/MELPAへの登録はまだ行っていません。
 
 ソースをそのまま使う場合は、`client/`を`load-path`へ加えます。
 
