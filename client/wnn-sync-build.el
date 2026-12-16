@@ -12,7 +12,8 @@ No dictionary operations, authentication, HTTP, sudo or participant creation."
     (user-error "補助プログラムをビルド中です"))
   (when (catch 'active
           (dolist (mode '(wnn-sync-auto-mode wnn-sync-frequency-auto-mode
-                         wnn-sync-frequency-join-auto-mode wnn-sync-fixed-frequency-auto-mode))
+                         wnn-sync-frequency-join-auto-mode wnn-sync-fixed-frequency-auto-mode
+                         wnn-sync-ud-audit-auto-mode))
             (when (and (boundp mode) (symbol-value mode)) (throw 'active t))))
     (user-error "ビルド前に自動同期を停止してください"))
   (let ((python (executable-find "python3"))

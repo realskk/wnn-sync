@@ -26,7 +26,7 @@
     "tools/wnn-server-identity.py": "b61577f7c0a805eab55317ebcfc611b4f8afe36ade9e6ef87a69d7ded4eca19b",
     "wnn-client.h": "9ad3365087e1265719fd71cfa6df673749c8464fe4f1fd05f3f44b0b3799a398",
     "wnn-dictionaries.tsv": "5eaa9b4259d6eeb956b47ac59cebb76b7ceeaaf5f67b4c7741f2454dce2a6e20",
-    "wnn_change_log.py": "cd16dba0488ad5a6ff328dedf52586cdbeccc9615b22001fd2cdb5f016e0e977",
+    "wnn_change_log.py": "f5715cff732bff5523685bbe2718bbd22f096e03597652caf57d42966872f3a8",
     "wnn_dictionary_compatibility.json": "4c838c7bc99801ea103da324c48061bde55dda5fc0b05520d25f1bbd8b49027a",
     "wnn_dictionary_compatibility.py": "5ed9f0fc2ad1ecf6191a86559b97e8b613420582787891b12f767b3de15a1c2c",
     "wnn_fixed_frequency_binding.py": "a093da5c43782e5d0e45cc953e87f9de7b8792b929acb3f6c57e8061bbe6595a",

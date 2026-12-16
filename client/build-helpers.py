@@ -68,6 +68,11 @@ def build():
                 os.chmod(temp,0o700);os.replace(temp,target)
             finally:
                 if os.path.exists(temp):os.unlink(temp)
+    audit=ROOT/'helpers/ud-audit'
+    if audit.is_dir():
+        spec=importlib.util.spec_from_file_location('wnn_audit_build',audit/'build.py')
+        builder=importlib.util.module_from_spec(spec);spec.loader.exec_module(builder)
+        builder.build(audit)
     atomic_json(runtime/'manifest.json',dict(version=1,files=inventory(runtime)))
     record.update(files=inventory(ROOT),compiled_locally=True)
     atomic_json(ROOT/'manifest.json',record)

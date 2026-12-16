@@ -63,6 +63,9 @@ def prepare(bundle, destination, emacs, log):
     for name in ('saved-snapshot', 'scanner', 'metadata'):
         shutil.copyfile(compile_work / name, runtime / 'bin' / name)
         (runtime / 'bin' / name).chmod(0o700)
+    audit = destination / 'helpers/ud-audit'
+    if audit.is_dir():
+        load(audit / 'build.py').build(audit)
     runtime_files = files(runtime)
     runtime_files.pop('manifest.json')
     (runtime / 'manifest.json').write_text(json.dumps(dict(version=1, files=runtime_files), indent=2) + '\n')

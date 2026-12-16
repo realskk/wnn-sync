@@ -4,7 +4,7 @@
 ;; Author: realskk
 ;; URL: https://github.com/realskk/wnn-sync
 ;; SPDX-License-Identifier: GPL-2.0-or-later
-;; Version: 0.11.0
+;; Version: 0.12.0
 ;; Package-Requires: ((emacs "30.1"))
 ;; Keywords: languages, convenience
 ;;
@@ -1143,9 +1143,8 @@ and its record; an explicit send command can retry with the same ID."
                (member op '("add" "delete")))))
       (error "Inconsistent receipt application"))))
 
-(defun wnn-sync--record-server-reply (record reply server-url)
-  "Persist validated REPLY from SERVER-URL for a local RECORD.
-Preserve the operation.  Manual version-1 trial records are unchanged."
+(defun wnn-sync--with-server-reply (record reply server-url)
+  "Return RECORD with validated REPLY attached, without writing an outbox file."
   (when (memq (alist-get "outbox_version" record nil nil #'equal) '(2 3))
     (let* ((updated (copy-tree record))
            (application (alist-get "application" reply nil nil #'equal))
@@ -1167,7 +1166,14 @@ Preserve the operation.  Manual version-1 trial records are unchanged."
       (setf (alist-get "outbox_version" updated nil nil #'equal) 3
             (alist-get "delivery_state" updated nil nil #'equal) status
             (alist-get "server_receipt" updated nil nil #'equal) receipt)
-      (wnn-sync--write-new updated record))))
+      (wnn-sync--validate-record updated)
+      updated)))
+
+(defun wnn-sync--record-server-reply (record reply server-url)
+  "Persist validated REPLY from SERVER-URL for a local RECORD.
+Preserve the operation.  Manual version-1 trial records are unchanged."
+  (let ((updated (wnn-sync--with-server-reply record reply server-url)))
+    (when updated (wnn-sync--write-new updated record))))
 
 (defun wnn-sync--delivery-label (record)
   "Describe the last confirmed reply, separately from local completion."
@@ -2685,6 +2691,15 @@ Call after supplying the user's synchronization settings. Idempotent."
 (autoload 'wnn-sync-frequency-recovery-retry "wnn-sync-frequency-recovery" nil t)
 (autoload 'wnn-sync-frequency-recovery-status "wnn-sync-frequency-recovery" nil t)
 (require 'wnn-sync-mode-line)
+
+(autoload 'wnn-sync-ud-audit "wnn-sync-ud-audit" nil t)
+(autoload 'wnn-sync-ud-audit-list "wnn-sync-ud-audit" nil t)
+(autoload 'wnn-sync-ud-audit-auto-mode "wnn-sync-ud-audit" nil t)
+(autoload 'wnn-sync-ud-audit--startup "wnn-sync-ud-audit" nil nil)
+(autoload 'wnn-sync-ud-import-resume "wnn-sync-ud-import" nil t)
+(autoload 'wnn-sync-ud-import-status "wnn-sync-ud-import" nil t)
+(autoload 'wnn-sync-ud-import-cancel "wnn-sync-ud-import" nil t)
+(add-hook 'wnn-sync-auto-mode-hook #'wnn-sync-ud-audit--startup)
 
 (provide 'wnn-sync)
 ;;; wnn-sync.el ends here

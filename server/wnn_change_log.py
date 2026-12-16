@@ -35,6 +35,41 @@ class OperationConflictError(ValueError):
     """同じ操作IDに異なる内容が指定された。"""
 
 
+class ImportPreconditionError(ValueError):
+    """点検後に有効操作が変わった。履歴を追加せず再確認を求める。"""
+
+
+_UNCONDITIONAL = object()
+
+
+def validate_import(change, expected_operation_id):
+    change = validate_change(change)
+    if change["operation"] != "add":
+        raise ValueError("import supports add only")
+    if expected_operation_id is not None:
+        validate_text(expected_operation_id, "expected_operation_id", 36)
+        if str(uuid.UUID(expected_operation_id)) != expected_operation_id:
+            raise ValueError("expected_operation_id must be a canonical UUID or null")
+    return change
+
+
+def _current_row(connection, word):
+    # 通常の有効操作と同じ順序。受信sequenceの大小では判定しない。
+    return connection.execute(
+        """SELECT * FROM changes
+        WHERE dictionary = ? AND reading = ? AND surface = ? AND part_of_speech = ?
+        ORDER BY occurred_at COLLATE BINARY DESC, operation_id COLLATE BINARY DESC
+        LIMIT 1""",
+        (word["dictionary"], word["reading"], word["surface"], word["part_of_speech"]),
+    ).fetchone()
+
+
+def append_import(path, change, expected_operation_id):
+    """既存語の共有取込み。前提確認と追記を同一トランザクションで行う。"""
+    change = validate_import(change, expected_operation_id)
+    return append_change(path, change, _expected_operation_id=expected_operation_id)
+
+
 def unique_object(pairs):
     """同じキーが複数あるJSONを、最後の値で上書きせずに拒否する。"""
     result = {}
@@ -170,7 +205,7 @@ def record_from_row(row):
     }
 
 
-def append_change(path, change):
+def append_change(path, change, *, _expected_operation_id=_UNCONDITIONAL):
     """新規操作を保存し、同じ内容の再送なら以前の記録を返す。"""
     change = validate_change(change)
     word = change["word"]
@@ -189,6 +224,12 @@ def append_change(path, change):
                         "operation_id conflict: existing change has different content"
                     )
             else:
+                if _expected_operation_id is not _UNCONDITIONAL:
+                    current = _current_row(connection, word)
+                    current_id = None if current is None else current["operation_id"]
+                    if (current_id != _expected_operation_id
+                            or (current is not None and current["operation"] == "delete")):
+                        raise ImportPreconditionError("shared word changed; confirm again")
                 recorded_at = datetime.datetime.now(
                     datetime.timezone.utc
                 ).isoformat(timespec="microseconds")
@@ -231,14 +272,7 @@ def get_current_change(path, word):
     validate_word(word)
     connection = open_database(path)
     try:
-        # occurred_atはUTC・固定桁、operation_idは正規UUIDなので文字列順で比較できる。
-        row = connection.execute(
-            """SELECT * FROM changes
-            WHERE dictionary = ? AND reading = ? AND surface = ? AND part_of_speech = ?
-            ORDER BY occurred_at COLLATE BINARY DESC, operation_id COLLATE BINARY DESC
-            LIMIT 1""",
-            (word["dictionary"], word["reading"], word["surface"], word["part_of_speech"]),
-        ).fetchone()
+        row = _current_row(connection, word)
         return None if row is None else record_from_row(row)
     finally:
         connection.close()

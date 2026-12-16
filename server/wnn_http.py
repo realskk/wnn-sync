@@ -9,7 +9,8 @@ from flask import Flask, jsonify, render_template, request
 from werkzeug.exceptions import BadRequest, HTTPException, UnsupportedMediaType
 
 from wnn_change_log import (
-    MAX_JSON_BYTES, OperationConflictError, append_change, unique_object, validate_change,
+    MAX_JSON_BYTES, OperationConflictError, ImportPreconditionError,
+    append_change, append_import, unique_object, validate_change, validate_import,
 )
 
 from wnn_changes_feed import (
@@ -24,6 +25,7 @@ def create_app(config=None):
                             WNN_FIXED_FREQUENCY_ROOT=None, WNN_FIXED_FREQUENCY_EPOCH=None)
     if config is not None:
         app.config.update(config)
+    app.config.setdefault("WNN_UD_IMPORT_ENABLED", False)
     app.json.ensure_ascii = False
 
     @app.before_request
@@ -34,15 +36,20 @@ def create_app(config=None):
             if not request.is_secure or request.environ.get("REMOTE_USER") != expected:
                 return jsonify(error="authentication_required"), 403
 
-    def read_change():
+    def read_json():
         if request.mimetype != "application/json":
             raise UnsupportedMediaType()
         raw = request.get_data()
         try:
             # 既存CLIと同じく、重複キーを最後の値で上書きせず拒否する。
-            change = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
-            return validate_change(change)
+            return json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
         except (ValueError, UnicodeError) as error:
+            raise BadRequest() from error
+
+    def read_change():
+        try:
+            return validate_change(read_json())
+        except ValueError as error:
             raise BadRequest() from error
 
     @app.get("/")
@@ -111,16 +118,18 @@ def create_app(config=None):
                 return jsonify(error="storage_busy"), 503, {"Retry-After": "1"}
             raise
 
-    @app.post("/changes")
-    def receive_change():
-        change = read_change()
+    def persist_change(change, expected=()):
         history = app.config["WNN_HISTORY_DB"]
         if not history:
             return jsonify(error="storage_not_configured"), 503
         try:
-            record = append_change(history, change)
+            record = (append_import(history, change, expected[0]) if expected
+                      else append_change(history, change))
         except OperationConflictError:
             return jsonify(error="operation_id_conflict"), 409
+        except ImportPreconditionError:
+            return jsonify(error="import_precondition_changed", persisted=False,
+                           applied=False), 409
         except sqlite3.OperationalError as error:
             if getattr(error, "sqlite_errorcode", None) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
                 return jsonify(error="storage_busy"), 503, {"Retry-After": "1"}
@@ -145,6 +154,24 @@ def create_app(config=None):
             status="applied" if same_operation else "superseded",
             persisted=True, applied=same_operation, record=record, application=application,
         )
+
+    @app.post("/changes")
+    def receive_change():
+        return persist_change(read_change())
+
+    @app.post("/changes/import")
+    def receive_import():
+        # 配置しただけでは新しい書込経路を有効にしない。
+        if app.config["WNN_UD_IMPORT_ENABLED"] is not True:
+            return jsonify(error="import_not_enabled"), 503
+        body = read_json()
+        try:
+            if not isinstance(body, dict) or set(body) != {"change", "expected_operation_id"}:
+                raise ValueError("invalid import request")
+            change = validate_import(body["change"], body["expected_operation_id"])
+        except (ValueError, TypeError, AttributeError) as error:
+            raise BadRequest() from error
+        return persist_change(change, (body["expected_operation_id"],))
 
     @app.errorhandler(HTTPException)
     def http_error(error):

@@ -7,20 +7,24 @@
 (defvar wnn-ui--bundle nil)
 (setq wnn-ui--bundle (file-name-directory (or load-file-name buffer-file-name)))
 (defconst wnn-ui--modes '(wnn-sync-auto-mode wnn-sync-frequency-auto-mode
-                         wnn-sync-frequency-join-auto-mode wnn-sync-fixed-frequency-auto-mode))
+                         wnn-sync-frequency-join-auto-mode wnn-sync-fixed-frequency-auto-mode
+                         wnn-sync-ud-audit-auto-mode))
 (defconst wnn-ui--schedule '(wnn-sync--auto-next-at wnn-sync--auto-last-reason
                             wnn-fauto--next-at wnn-fauto--reason wnn-fauto--blocked
                             wnn-fjauto--next-at wnn-fjauto--reason wnn-fjauto--blocked
                             wnn-fixed-auto--next-at wnn-fixed-auto--reason wnn-fixed-auto--completed
-                            wnn-fixed-auto--report))
+                            wnn-fixed-auto--report wnn-ua--next-at wnn-ua--reason))
 (defvar wnn-sync-fixed-frequency-at-startup)
+(defvar wnn-sync-ud-audit-auto-mode nil)
+(defvar wnn-sync-ud-audit-at-startup)
 (defvar wnn-sync--local-operation)
 (declare-function wnn-sync-fixed-frequency-enable "wnn-sync-fixed-frequency")
 (defun wnn-ui--busy ()
   (or (cl-some (lambda (v) (and (boundp v) (symbol-value v)))
                '(wnn-sync--running wnn-sync--async-run wnn-sync--rpc-busy wnn-sync--local-operation
                  wnn-sync-frequency-recovery--job wnn-sync-frequency-recovery--startup-job
-                 wnn-fexchange--active wnn-fjlife--active wnn-fjauto--handle wnn-fdaily--pending))
+                 wnn-fexchange--active wnn-fjlife--active wnn-fjauto--handle wnn-fdaily--pending
+                 wnn-ua--job wnn-ui-import--job))
       (and (boundp 'wnn-fixed-special-pilot--job)
            (or (plist-get wnn-fixed-special-pilot--job :paused)
                (member (plist-get wnn-fixed-special-pilot--job :status) '("running" "waiting-idle"))))
@@ -54,7 +58,7 @@
         (when (file-readable-p file) (load (file-name-sans-extension file) nil t))))))
 (defun wnn-ui--restore (wanted schedule)
   ;; 起動時の自動有効化より、更新前の利用者の有効/無効を優先する。
-  (let ((wnn-sync-fixed-frequency-at-startup nil))
+  (let ((wnn-sync-fixed-frequency-at-startup nil) (wnn-sync-ud-audit-at-startup nil))
     (cl-mapc (lambda (mode enabled) (when (and enabled (not (eq mode 'wnn-sync-fixed-frequency-auto-mode)))
                                     (funcall mode 1))) wnn-ui--modes wanted))
   (when (nth 3 wanted)

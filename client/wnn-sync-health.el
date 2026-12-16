@@ -221,6 +221,22 @@ METRICS accepts counts and remaining=yes/no/unknown only, never word contents."
                           (or (wnn-sync-health--value 'wnn-sync-frequency-recovery--state) "待ちなし")
                           (if (timerp (wnn-sync-health--value 'wnn-sync-scheduler--timer)) 1 0)))
           (when wnn-sync-health--warning (insert wnn-sync-health--warning "\n"))
+          ;; This optional reader reads one small diagnostic file only. Never
+          ;; autoload/start the audit, scan words, authenticate or perform RPC.
+          (when (fboundp 'wnn-sync-ud-audit-summary)
+            (let* ((audit (wnn-sync-ud-audit-summary)) (record (plist-get audit :record))
+                   (counts (let ((value (alist-get "counts" record nil nil #'equal))) (and (listp value) value)))
+                   (at (alist-get "observed_at" record nil nil #'equal)))
+              (insert (format "\nudの直接登録の点検: %s / %s\n"
+                              (if (plist-get audit :enabled) "有効" "無効") (plist-get audit :reason)))
+              (if record
+                  (insert (format "最終点検: %s / 未共有候補: %s件 / 共有側: %s\n"
+                                  (if (numberp at) (wnn-sync-health--time at) "未確認")
+                                  (or (alist-get "unshared-candidate" counts nil nil #'equal) 0)
+                                  (if (eq t (alist-get "shared_state_verified" record nil nil #'equal))
+                                      "観測時点で照合済み" "未確認（候補数は確定しません）")))
+                (insert "点検結果: 記録なし／現在の設定では未確認\n"))
+              (insert "一覧: M-x wnn-sync-ud-audit-list。表示だけでは点検・取込みを行いません。\n")))
           (insert "\n固定頻度のdoneは一巡の完了です。残件がなくなるまでの完了とは区別します。\n成功日時は過去の観測で、他端末の現在の反映までは保証しません。\nこの画面は通信・辞書操作・回復・認証取得を行いません。\n")
           (goto-char (point-min)) (special-mode)
           (local-set-key (kbd "g") #'wnn-sync-health-status))
