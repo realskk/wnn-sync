@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wnn 同期の状況</title>
+<style>
+body { font-family: system-ui, sans-serif; color: #243342; background: #f4f7f9; margin: 0; }
+main { max-width: 1100px; margin: 0 auto; padding: 32px 20px; }
+h1 { margin-bottom: 8px; font-size: 1.7rem; }
+p { line-height: 1.7; }
+.banner { background: #e3edf5; padding: 14px 18px; border-radius: 8px; }
+.card { background: white; padding: 20px; margin-top: 22px; border: 1px solid #dde4ea; border-radius: 10px; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; white-space: nowrap; text-align: left; }
+th, td { padding: 12px 10px; border-bottom: 1px solid #e4e9ed; vertical-align: top; }
+th { color: #526273; font-size: .85rem; }
+small, .muted { color: #5c6b78; }
+details { margin-top: 6px; font-size: .8rem; }
+code { overflow-wrap: anywhere; }
+nav { margin: 24px 0; display: flex; gap: 24px; }
+a { color: #155c93; }
+</style>
+<main>
+<h1>Wnn 同期の状況</h1>
+<p class="muted">受け付けた登録・削除と、mari での保存状況を確認できます。</p>
+<p class="banner">{% if application_enabled %}辞書への反映：有効{% else %}現在は履歴の受付のみ{% endif %}<br>
+Windows 側との同期は、まだ接続していません。</p>
+<section class="card">
+<h2>受付履歴 <small>全 {{ total }} 件</small></h2>
+<p class="muted">新しく受け付けた順に、最大50件ずつ表示します。保存状況は記録に基づくもので、辞書を再検査した結果ではありません。</p>
+{% if records %}
+<div class="scroll"><table>
+<thead><tr><th>番号</th><th>操作</th><th>読み・表記</th><th>送信元</th><th>mari の状況</th></tr></thead>
+<tbody>
+{% for item in records %}
+{% set r = item.record %}{% set c = r.change %}
+<tr>
+<td>{{ r.sequence }}</td>
+<td>{{ "登録" if c.operation == "add" else "削除" }}</td>
+<td>{{ c.word.reading }}<br><strong>{{ c.word.surface }}</strong><br><small>{{ c.word.part_of_speech }}</small></td>
+<td>{{ c.source }}</td>
+<td>{{ item.status }}
+<details><summary>操作の詳細</summary>
+操作日時：{{ c.occurred_at }}<br>
+受付日時：{{ r.recorded_at }}<br>
+操作ID：<code>{{ c.operation_id }}</code>
+</details></td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{% else %}
+<p>受付履歴はまだありません。</p>
+{% endif %}
+</section>
+<nav><a href="{{ url_for('status_page') }}">最新の履歴</a>
+{% if next_before %}<a href="{{ url_for('status_page', before=next_before) }}">以前の履歴 →</a>{% endif %}
+</nav>
+</main>
+</html>

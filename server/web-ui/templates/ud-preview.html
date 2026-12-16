@@ -1,0 +1,6 @@
+{% extends 'base.html' %}{% block title %}ud操作の確認 · Wnn{% endblock %}{% block content %}
+<p class="eyebrow">ユーザー辞書</p><h1>{{ '登録' if change.operation == 'add' else '削除' }}内容の確認</h1>
+<dl><dt>読み</dt><dd>{{ change.word.reading }}</dd><dt>表記</dt><dd>{{ change.word.surface }}</dd><dt>品詞</dt><dd>{{ change.word.part_of_speech }}</dd></dl>
+{% if change.operation == 'delete' %}<aside>udからこの読み・表記・品詞の単語を削除します。固定辞書の同じ候補は対象に含みません。</aside>{% endif %}
+<form method="post" action="{{ url_for('ud_commit') }}"><input type="hidden" name="csrf" value="{{ session.csrf }}"><input type="hidden" name="confirmation" value="{{ token }}"><button>この内容を試用データに保存する</button></form>
+<p><a href="{{ url_for('ud_form') }}">登録画面に戻る</a></p>{% endblock %}

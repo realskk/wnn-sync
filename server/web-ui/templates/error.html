@@ -1,0 +1,2 @@
+{% extends 'base.html' %}{% block title %}入力の確認 · Wnn{% endblock %}{% block content %}
+<h1>内容を確認してください</h1><p>{{ error.description }}</p><p><a href="{{ url_for('manage') }}">候補の管理へ戻る</a></p>{% endblock %}

@@ -1,0 +1,9 @@
+{% extends 'base.html' %}{% block title %}操作履歴 · Wnn{% endblock %}{% block content %}
+<p class="eyebrow">最近の記録</p><h1>操作履歴</h1><p>受付と端末への反映完了は別の状態です。{% if live %}端末の保存確認が届くと反映済みになります。オフラインや同期待ちは「未確認」です。{% else %}この試用版は各端末へ配信しません。{% endif %}</p>
+<h2>固定辞書の候補</h2>{% for item in controls %}<section class="candidate"><strong>{{ '使用禁止' if item.result.action == 'disable' else '使用禁止の解除' }} · {{ item.result.targets|length }}件</strong><p>{{ item.created_at }}</p><p class="muted">{% if live %}受付済み ／ 下記は端末ごとの保存確認{% else %}試用台帳で受付済み ／ 現用へ配信なし{% endif %}</p>
+{% for target in item.result.targets %}{% if target.entry %}<p><strong>{{ target.entry.surface }}</strong> ／ {{ target.entry.reading }} ／ {{ target.entry.pos }}</p>{% else %}<p class="muted">この版の単語情報は現在の索引にありません。</p>{% endif %}<p>{{ target.word.dictionary }} · 番号{{ target.word.serial }} · 受付版{{ target.revision }}{% if target.entry %} ／ <a href="{{ url_for('manage', q=target.entry.reading, match='exact') }}">候補を確認</a>{% endif %}</p>{% if live %}
+{% if target.revision != target.current_revision %}<p class="muted">後の操作に更新済みです。</p>
+{% elif target.revision == 0 %}<p class="muted">禁止なし（変更不要）</p>
+{% else %}<ul>{% for receipt in target.delivery %}<li>{{ receipt.label }}：{{ '反映済み（保存確認）' if receipt.confirmed else '未確認' }}</li>{% endfor %}</ul>{% endif %}{% endif %}{% endfor %}<small>操作ID：{{ item.operation_id }}</small></section>{% else %}<p>まだ操作はありません。</p>{% endfor %}
+<h2>udの登録・削除</h2>{% for item in ud_records %}<section class="candidate"><strong>{{ '登録' if item.record.change.operation == 'add' else '削除' }} · {{ item.record.change.word.surface }}</strong><p>{{ item.record.change.word.reading }} ／ {{ item.record.change.word.part_of_speech }}</p><p class="muted">{{ '通常の同期履歴で受付済み' if live else '試用履歴で受付済み' }}</p><small>操作ID：{{ item.record.change.operation_id }}</small></section>{% else %}<p>まだ操作はありません。</p>{% endfor %}
+{% endblock %}

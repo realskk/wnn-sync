@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<h1>udの削除を受け付けました</h1><p>{{ results|length }}件の受付結果です。</p><ul>{% for result in results %}<li>{{ result.operation_id }}：{{ '試用コピーへ保存済み' if result.applied else '受付済み・保存は未確認' }}</li>{% endfor %}</ul><a href="{{ url_for('dictionary_manage',name='ud') }}">udの一覧へ</a>{% endblock %}

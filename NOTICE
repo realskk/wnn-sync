@@ -1,0 +1,21 @@
+WnnSync
+Copyright (C) 2026 realskk
+SPDX-License-Identifier: GPL-2.0-or-later
+
+WnnSyncの新規コードと本配布物の構成・文書は、GNU General Public License
+第2版、またはそれ以降の版で配布します。COPYINGに第2版の全文を同梱しています。
+
+wnn-sync.elのwnn-sync-toroku-stringにある入力フローはTamago/EGGから
+適応したものです。元の通知は次のとおりです。
+  Copyright (C) 1999,2000 PFU LIMITED
+  Authors: NIIBE Yutaka and KATAYAMA Yoshio
+  GNU General Public License version 2 or later
+このプロジェクトでは、登録操作の永続化と同期との連携のために改変しています。
+Tamago/EGG本体は同梱していません。
+
+FreeWnnのlibwnnを使うC補助は、その公開API・ヘッダーへリンクします。
+FreeWnn/libwnnのソースやバイナリ、Mozc/UT等の辞書本体は同梱していません。
+辞書データ・外部依存は、それぞれの配布物の条件に従って導入してください。
+
+開発環境の実験記録・実機用設定・学習データを除き、実行に必要なコードを
+選んだ初回公開版です。元コードに残る出典通知も保持しています。

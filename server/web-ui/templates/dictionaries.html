@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block title %}辞書一覧 · Wnn{% endblock %}
+{% block content %}
+<div class="page-heading"><div><p class="eyebrow">Wnn dictionary</p><h1>辞書一覧</h1></div><a class="button secondary" href="{{ url_for('search_page') }}">全辞書を串刺し検索</a></div>
+<p class="muted">辞書を選ぶと、単語の一覧・索引・辞書内検索を利用できます。</p>
+<div class="table-scroll"><table class="dictionary-list"><thead><tr><th>辞書</th><th>区分</th><th class="number">登録語数</th></tr></thead><tbody>
+{% for row in dictionaries %}<tr><td><a href="{{ url_for('dictionary_page',name=row.dictionary) }}">{{ row.dictionary }}{{ '' if row.dictionary == 'ud' else '.dic' }}</a></td><td>{{ row.family }}</td><td class="number">{{ '{:,}'.format(row.count) if row.count is not none else '未取得' }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

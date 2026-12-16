@@ -1,0 +1,9 @@
+{% extends 'base.html' %}{% block title %}操作対象の確認 · Wnn{% endblock %}
+{% block content %}<p class="eyebrow">操作対象の確認</p><h1>{{ '使用禁止' if action == 'disable' else '使用禁止の解除' }}にする候補</h1>
+<aside>確認用の画面です。まだ受付・保存・端末への反映は行っていません。</aside>
+<p>選択した{{ rows|length }}件だけが対象です。同じ読み・表記でも、選んでいない収録先は対象に含みません。</p>
+<div class="table-scroll"><table><thead><tr><th>読み</th><th>表記</th><th>辞書</th><th>品詞</th></tr></thead><tbody>
+{% for row in rows %}<tr><td>{{ row.reading }}</td><td>{{ row.surface }}</td><td>{{ row.dictionary }}</td><td>{{ row.pos }}</td></tr>{% endfor %}</tbody></table></div>
+{% if token %}<form method="post" action="{{ url_for('commit') }}"><input type="hidden" name="csrf" value="{{ session.csrf }}"><input type="hidden" name="confirmation" value="{{ token }}"><button>この内容を試用データに保存する</button></form>{% endif %}
+<p><a href="{{ url_for('manage', q=rows[0].reading, match='exact') }}">検索に戻って選び直す</a></p>
+{% endblock %}

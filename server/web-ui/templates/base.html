@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Wnn 辞書{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<script src="{{ url_for('static', filename='pages.js') }}" defer></script></head>
+<body><header><a class="brand" href="{{ url_for('index') }}">Wnn <span>辞書</span></a><nav aria-label="メインメニュー"><a href="{{ url_for('index') }}">辞書一覧</a><a href="{{ url_for('search_page') }}">串刺し検索</a>{% if ud_enabled %}<a href="{{ url_for('ud_form') }}">単語登録</a>{% endif %}<a href="{{ url_for('history') }}">操作履歴</a></nav></header>
+<main>{% if sandbox %}<aside class="sandbox"><strong>試用版</strong> — 操作は試用データだけに保存します。実辞書・各端末の変換候補には反映しません。</aside>{% endif %}{% block content %}{% endblock %}</main>
+<footer>頻度はmariの保存済みデータから取得した値です。使用回数・現在の候補順位を表す値ではありません。<br>未保存の学習は含みません。取得時点は各辞書ページに表示します。<br>一部のEUC拡張文字はバイト表記で表示します。</footer>
+</body></html>

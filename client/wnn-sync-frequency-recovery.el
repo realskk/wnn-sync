@@ -1,0 +1,545 @@
+;;; wnn-sync-frequency-recovery.el --- Recover durable writes before scheduling -*- lexical-binding: t; -*-
+;; Copyright (C) 2026 realskk
+;; SPDX-License-Identifier: GPL-2.0-or-later
+(require 'cl-lib)
+(require 'json)
+(require 'wnn-sync-scheduler)
+(defvar wnn-sync-source)
+(defvar wnn-sync-server-url)
+(defvar wnn-sync-auth-user)
+(defvar wnn-sync-ud-dictionary)
+(defvar wnn-sync-vocabulary-lock-file)
+(defvar wnn-sync-frequency-auto-plan-file)
+(defvar wnn-sync-auto-mode)
+(defvar wnn-sync-receive-backend)
+(defvar wnn-sync-frequency-join-at-startup)
+(defvar wnn-fixed-special-pilot--job)
+(defvar wnn-fixed-auto--job)
+(defvar wnn-fixed-auto--enabled)
+(defvar wnn-fdaily--restore-options nil)
+(defvar wnn-fdaily--pending-options nil)
+(defvar wnn-sync-frequency-state-file)
+(defvar wnn-sync-progress-file)
+(defvar wnn-sync-outbox-directory)
+(defvar wnn-sync-target-lock-program)
+(declare-function wnn-fjlife--busy "wnn-sync-frequency-join-lifecycle")
+(declare-function wnn-sync-vocabulary-lock-install-guards "wnn-sync-vocabulary-lock")
+(declare-function wnn-sync-frequency-enable "wnn-sync-frequency-daily")
+(declare-function wnn-fdaily--configuration "wnn-sync-frequency-daily")
+(declare-function wnn-fdaily--retire-wait "wnn-sync-frequency-daily")
+(declare-function wnn-froll--new "wnn-sync-frequency-rollout")
+(declare-function wnn-froll--read "wnn-sync-frequency-rollout")
+(declare-function wnn-froll--validate "wnn-sync-frequency-rollout")
+(declare-function wnn-froll--identity "wnn-sync-frequency-rollout")
+(declare-function wnn-froll--get "wnn-sync-frequency-rollout")
+(declare-function wnn-sync-frequency-state--copy "wnn-sync-frequency-state")
+(declare-function wnn-sync-frequency-state--read-bytes "wnn-sync-frequency-state")
+(declare-function wnn-sync-frequency-state-read "wnn-sync-frequency-state")
+(declare-function wnn-sync-frequency-state--parse "wnn-sync-frequency-state")
+(declare-function wnn-sync--tamago-target "wnn-sync")
+(declare-function wnn-sync-target-lock-call "wnn-sync-target-lock" (lock-file function &optional program))
+(declare-function wnn-sync-auto-mode "wnn-sync")
+(declare-function wnn-search-environment "egg/wnn")
+(defgroup wnn-sync-frequency-recovery nil "Recover existing writes without replay." :group 'applications)
+(defcustom wnn-sync-frequency-recovery-at-startup t
+  "Recover durable fixed and UD writes before ordinary frequency tasks.
+UD recovery uses a bounded child with its own connection; the parent never
+issues recovery RPC on the shared Tamago connection."
+  :type 'boolean :group 'wnn-sync-frequency-recovery)
+(defvar wnn-sync-fixed-frequency-at-startup t)
+(defvar wnn-sync-frequency-recovery--job nil)
+(defvar wnn-sync-frequency-recovery--startup-job nil)
+(defvar wnn-sync-frequency-recovery--next-at 0)
+(defvar wnn-sync-frequency-recovery--poll 15)
+(defvar wnn-sync-frequency-recovery--idle 30)
+(defvar wnn-sync-frequency-recovery--state nil)
+(defvar wnn-sync-frequency-recovery--error nil)
+(defvar wnn-sync-frequency-recovery--last-report nil)
+(defconst wnn-sync-frequency-recovery--library
+  (file-name-directory (or load-file-name buffer-file-name)))
+(defconst wnn-sync-frequency-recovery--modes
+  '(wnn-sync-auto-mode wnn-sync-frequency-auto-mode wnn-sync-frequency-join-auto-mode wnn-sync-fixed-frequency-auto-mode))
+
+(defconst wnn-sync-frequency-recovery--slots
+  '(:owner :kind :wanted :worker :supervisor :attempts :token :fixed-wanted :key
+    :process :running :cancelled :blocked :report :attempt-token :job-id :completed
+    :environment :environment-id :parent-process :target :plan-hash :identity :epoch
+    :recovery-anchor :connection :child-reaped))
+(defun wnn-sync-frequency-recovery--initialize-slots (job)
+  "Add missing slots without replacing the shared job's cons identity."
+  (dolist (key wnn-sync-frequency-recovery--slots)
+    (unless (plist-member job key) (nconc job (list key nil))))
+  job)
+(defun wnn-sync-frequency-recovery--decode (raw)
+  "Decode the same byte snapshot whose hash is passed to the child."
+  (with-temp-buffer
+    (insert (decode-coding-string raw 'utf-8-unix)) (goto-char (point-min))
+    (prog1 (wnn-sync-frequency-state--parse)
+      (skip-chars-forward " \t\r\n")
+      (unless (eobp) (error "Trailing recovery input JSON")))))
+
+(defun wnn-sync-frequency-recovery--stop-modes ()
+  (dolist (mode (reverse wnn-sync-frequency-recovery--modes))
+    (when (and (fboundp mode) (boundp mode) (symbol-value mode)) (funcall mode -1))))
+(defun wnn-sync-frequency-recovery--busy ()
+  (or (and (fboundp 'wnn-fjlife--busy) (wnn-fjlife--busy))
+      (cl-some (lambda (buffer)
+                 (with-current-buffer buffer
+                   (save-restriction (widen)
+                     (text-property-not-all (point-min) (point-max) 'egg-backend nil))))
+               (buffer-list))))
+(defun wnn-sync-frequency-recovery--notify (state &optional detail)
+  (unless (and (eq state wnn-sync-frequency-recovery--state)
+               (equal detail wnn-sync-frequency-recovery--error))
+    (setq wnn-sync-frequency-recovery--state state wnn-sync-frequency-recovery--error detail)
+    (force-mode-line-update t))
+  (when (eq state 'review-required)
+    (let ((job (or wnn-sync-frequency-recovery--job wnn-sync-frequency-recovery--startup-job)))
+      (when job
+        (wnn-sync-frequency-recovery--initialize-slots job)
+        (setf (plist-get job :blocked) t)))
+    (display-warning 'wnn-sync (concat "頻度同期を停止しています。M-x wnn-sync-frequency-recovery-status で確認してください。 " (or detail "")) :warning)))
+(defun wnn-sync-frequency-recovery--key ()
+  (list wnn-sync-source wnn-sync-server-url wnn-sync-auth-user wnn-sync-ud-dictionary
+        wnn-sync-vocabulary-lock-file wnn-sync-frequency-auto-plan-file
+        wnn-sync-receive-backend wnn-sync-frequency-state-file wnn-sync-progress-file
+        wnn-sync-outbox-directory wnn-sync-target-lock-program))
+(defun wnn-sync-frequency-recovery-request (&optional owner kind)
+  "Reserve isolated journal recovery while preserving the original mode intent."
+  (unless wnn-sync-frequency-recovery-at-startup (error "頻度の自動回復は無効です"))
+  (if wnn-sync-frequency-recovery--job
+      (unless (and (eq owner (plist-get wnn-sync-frequency-recovery--job :owner))
+                   (eq kind (plist-get wnn-sync-frequency-recovery--job :kind)))
+        (error "別の回復記録を保持しています"))
+    (let* ((runtime (expand-file-name "helpers/fixed-frequency/" wnn-sync-frequency-recovery--library))
+           (worker (if (eq kind 'ud)
+                       (expand-file-name "wnn-sync-frequency-recovery-worker.el" wnn-sync-frequency-recovery--library)
+                     (expand-file-name "tools/fixed-frequency-recover-only.py" runtime)))
+           (installed (expand-file-name "helpers/ud-frequency/ud-recovery-supervisor.py"
+                                        wnn-sync-frequency-recovery--library))
+           (supervisor (and (eq kind 'ud)
+                            (if (file-readable-p installed) installed
+                              (expand-file-name "tools/ud-recovery-supervisor.py" wnn-sync-frequency-recovery--library))))
+           (wanted (or (plist-get wnn-fdaily--restore-options :wanted)
+                       (if owner (plist-get owner :wanted)
+                         (list (and (bound-and-true-p wnn-sync-auto-mode) t) t
+                               (and wnn-sync-frequency-join-at-startup t))))))
+      (unless (and (memq kind '(nil ud)) (file-readable-p worker)
+                   (or (not supervisor) (file-readable-p supervisor))
+                   (= (length wanted) 3) (not (wnn-fjlife--busy)))
+        (error "通常配置の回復コマンドまたは停止条件を確認できません"))
+      (when (and owner (or (not (eq owner wnn-fixed-special-pilot--job))
+                           (not (plist-get owner :paused))
+                           (process-live-p (plist-get owner :process))))
+        (error "同じ停止済みjobを確認できません"))
+      ;; Reserve intent before stopping a mode: even C-g must retain it.
+      (setq wnn-sync-frequency-recovery--job
+            (list :owner owner :kind kind :wanted (copy-sequence wanted) :worker worker
+                  :supervisor supervisor :attempts 0 :token (make-symbol "wnn-recovery")
+                  :fixed-wanted (if (plist-member wnn-fdaily--restore-options :fixed)
+                                    (plist-get wnn-fdaily--restore-options :fixed)
+                                  (or (and owner t) wnn-sync-fixed-frequency-at-startup))
+                  :key (copy-tree (wnn-sync-frequency-recovery--key))
+                  :process nil :running nil :cancelled nil :blocked nil :report nil)
+            wnn-sync-frequency-recovery--next-at 0)
+      (wnn-sync-frequency-recovery--initialize-slots wnn-sync-frequency-recovery--job)
+      (condition-case problem
+          (progn
+            (wnn-sync-frequency-recovery--stop-modes)
+            (wnn-sync-vocabulary-lock-install-guards)
+            (wnn-sync-frequency-recovery--notify 'waiting-idle)
+            (wnn-sync-frequency-recovery--register))
+        ((error quit)
+         (when (eq (car problem) 'quit)
+           (setf (plist-get wnn-sync-frequency-recovery--job :cancelled) t))
+         (wnn-sync-frequency-recovery--notify 'review-required (error-message-string problem))
+         (signal (car problem) (cdr problem))))))
+  t)
+
+(defun wnn-sync-frequency-recovery--register ()
+  (wnn-sync-scheduler-register
+   'recovery #'wnn-sync-frequency-recovery--tick
+   (plist-get wnn-sync-frequency-recovery--job :token)
+   'wnn-sync-frequency-recovery--poll 'wnn-sync-frequency-recovery--next-at
+   (lambda () (and wnn-sync-frequency-recovery--job
+                   (plist-get wnn-sync-frequency-recovery--job :running)
+                   (process-live-p (plist-get wnn-sync-frequency-recovery--job :process))))
+   'wnn-sync-frequency-recovery--idle '(wnn-sync-source wnn-sync-server-url wnn-sync-receive-backend)))
+
+(defun wnn-sync-frequency-recovery--tick (token)
+  (let ((job wnn-sync-frequency-recovery--job) (idle (current-idle-time)) collected)
+    (when (and job (eq token (plist-get job :token)) (plist-get job :running)
+               (not (process-live-p (plist-get job :process))))
+      (setq collected t)
+      (wnn-sync-frequency-recovery--finish (plist-get job :process) "collected"))
+    (when (and (not collected) job (eq job wnn-sync-frequency-recovery--job)
+               (eq token (plist-get job :token)) (not (plist-get job :running))
+               (not (plist-get job :cancelled)) (not (plist-get job :blocked))
+               (>= (float-time) wnn-sync-frequency-recovery--next-at))
+      (cond
+       ((not (wnn-sync-frequency-recovery--current-p job))
+        (wnn-sync-scheduler-unregister 'recovery)
+        (wnn-sync-frequency-recovery--notify 'review-required "回復対象の設定が変わりました"))
+       ((or (not idle) (< (float-time idle) wnn-sync-frequency-recovery--idle) (input-pending-p))
+        (wnn-sync-frequency-recovery--notify (if (plist-get job :completed) 'waiting-resume 'waiting-idle)))
+       ((wnn-sync-frequency-recovery--busy) (wnn-sync-frequency-recovery--notify 'other-operation))
+       ((plist-get job :completed) (wnn-sync-frequency-recovery--resume job))
+       ((not (and (fboundp 'wnn-search-environment) wnn-sync-receive-backend
+                   (wnn-search-environment wnn-sync-receive-backend)))
+        (wnn-sync-frequency-recovery--notify 'waiting-connection))
+       (t (condition-case problem
+              (wnn-sync-frequency-recovery--launch job)
+            ((error quit)
+             (when (or (eq (car problem) 'quit) (plist-get job :running))
+               (setf (plist-get job :cancelled) t))
+             (when (plist-get job :running)
+               (let ((inhibit-quit t))
+                 (wnn-sync-frequency-recovery--eof
+                  (plist-get job :process) job (plist-get job :attempt-token))))
+             (wnn-sync-scheduler-unregister 'recovery)
+             (wnn-sync-frequency-recovery--notify 'review-required (error-message-string problem)))))))))
+
+(defun wnn-sync-frequency-recovery--current-p (job)
+  "Check parent metadata without Wnn RPC or environment creation."
+  (and (equal (plist-get job :key) (wnn-sync-frequency-recovery--key))
+       (or (not (plist-get job :environment))
+           (condition-case nil
+               (let ((env (and (fboundp 'wnn-search-environment)
+                               (wnn-search-environment wnn-sync-receive-backend))))
+                 (and (eq env (plist-get job :environment)) (vectorp env) (>= (length env) 7)
+                      (eq (aref env 0) (plist-get job :parent-process))
+                      (eql (aref env 1) (plist-get job :environment-id))
+                      (equal (wnn-sync--tamago-target env) (plist-get job :target))
+                      (equal (symbol-name (aref env 2))
+                             (alist-get "server_type" (plist-get job :connection) nil nil #'equal))
+                      (equal (symbol-name (aref env 3))
+                             (alist-get "server_version" (plist-get job :connection) nil nil #'equal))))
+             (error nil)))))
+
+(defun wnn-sync-frequency-recovery--owned-p (process job attempt)
+  (and job (eq job wnn-sync-frequency-recovery--job)
+       (eq process (plist-get job :process)) attempt (eq attempt (plist-get job :attempt-token))
+       (eq job (process-get process 'job)) (eq attempt (process-get process 'attempt-token))))
+
+(defun wnn-sync-frequency-recovery--prepare-ud (job)
+  "Prepare an immutable request from local files and existing Tamago metadata."
+  (require 'wnn-sync-frequency-rollout)
+  (let* ((plan-file (expand-file-name wnn-sync-frequency-auto-plan-file))
+         (state-file (expand-file-name wnn-sync-frequency-state-file))
+         (plan (wnn-froll--validate (wnn-froll--read plan-file)))
+         (identity (wnn-froll--identity plan)) (epoch (wnn-froll--get "epoch_id" plan))
+         (state (wnn-sync-frequency-state-read identity epoch))
+         (pending (wnn-froll--get "pending" state))
+         (plan-raw (wnn-sync-frequency-state--read-bytes plan-file))
+         (state-raw (wnn-sync-frequency-state--read-bytes state-file))
+         (plan-hash (and plan-raw (secure-hash 'sha256 plan-raw)))
+         (env (and (fboundp 'wnn-search-environment) (wnn-search-environment wnn-sync-receive-backend)))
+         (target (and (vectorp env) (>= (length env) 7) (wnn-sync--tamago-target env)))
+         (library (locate-library "egg/wnn")))
+    (unless (and state-raw plan-raw library
+                 (equal (wnn-froll--get "source" identity) (system-name))
+                 (equal (wnn-froll--get "source" identity) wnn-sync-source)
+                 (equal (wnn-froll--get "server_url" identity) wnn-sync-server-url)
+                 (equal (wnn-froll--get "auth_user" identity) wnn-sync-auth-user)
+                 (equal target (wnn-froll--get "target" identity))
+                 (equal state-file (expand-file-name (wnn-froll--get "state_file" plan)))
+                 (eql 4 (wnn-froll--get "frequency_state_version" state))
+                 (equal wnn-sync-vocabulary-lock-file (wnn-froll--get "target_lock" state))
+                 (integerp (aref env 1)) (>= (aref env 1) 0)
+                 (eq (aref env 2) 'jserver) (memq (aref env 3) '(wnn4 wnn6 wnn7 wnn8))
+                 (or (and (listp pending) pending)
+                     (and (eq pending :null) (plist-get job :recovery-anchor)))
+                 (or (not (plist-get job :plan-hash))
+                     (and (equal plan-hash (plist-get job :plan-hash))
+                          (equal identity (plist-get job :identity)) (equal epoch (plist-get job :epoch))))
+                 (equal plan (wnn-sync-frequency-recovery--decode plan-raw))
+                 (equal state (wnn-sync-frequency-recovery--decode state-raw))
+                 (wnn-sync-frequency-recovery--current-p job))
+      (error "回復対象の計画・記録・既存Tamago環境を確認できません"))
+    (unless (plist-get job :environment)
+      (let ((contact (process-contact (aref env 0) t)))
+        (setf (plist-get job :environment) env
+              (plist-get job :environment-id) (aref env 1)
+              (plist-get job :parent-process) (aref env 0)
+              (plist-get job :target) (wnn-sync-frequency-state--copy target)
+              (plist-get job :plan-hash) plan-hash
+              (plist-get job :identity) (wnn-sync-frequency-state--copy identity)
+              (plist-get job :epoch) (copy-sequence epoch)
+              (plist-get job :recovery-anchor) (wnn-sync-frequency-state--copy pending)
+              (plist-get job :connection)
+              `(("host" . ,(or (plist-get contact :host) "unix"))
+                ("service" . ,(plist-get contact :service))
+                ("environment" . ,(wnn-froll--get "environment" target))
+                ("environment_id" . ,(aref env 1)) ("server_type" . ,(symbol-name (aref env 2)))
+                ("server_version" . ,(symbol-name (aref env 3))) ("user_name" . ,(user-login-name))))))
+    `(("version" . 1) ("job_id" . ,(plist-get job :job-id)) ("identity" . ,identity) ("epoch_id" . ,epoch)
+      ("plan_file" . ,plan-file) ("state_file" . ,state-file)
+      ("plan_hash" . ,plan-hash) ("state_hash" . ,(secure-hash 'sha256 state-raw))
+      ("lock_file" . ,(expand-file-name wnn-sync-vocabulary-lock-file))
+      ("lock_helper" . ,(expand-file-name wnn-sync-target-lock-program))
+      ("progress_file" . ,(expand-file-name wnn-sync-progress-file))
+      ("outbox_directory" . ,(directory-file-name (expand-file-name wnn-sync-outbox-directory)))
+      ("tamago_root" . ,(directory-file-name
+                           (file-name-directory
+                            (directory-file-name (file-name-directory (file-truename library))))))
+      ("connection" . ,(plist-get job :connection)) ("recovery_anchor" . ,(plist-get job :recovery-anchor)))))
+
+(defun wnn-sync-frequency-recovery--eof (process job attempt)
+  "Request bounded shutdown once, only for the owned attempt."
+  (when (and (wnn-sync-frequency-recovery--owned-p process job attempt)
+             (process-live-p process) (not (process-get process 'eof-sent)))
+    (process-put process 'eof-sent t)
+    (process-send-eof process)))
+(defun wnn-sync-frequency-recovery--launch (job)
+  (wnn-sync-frequency-recovery--initialize-slots job)
+  (when (and (eq (plist-get job :kind) 'ud) (plist-get job :process)
+             (not (plist-get job :child-reaped)))
+    (error "Previous private child termination was not proven"))
+  (when (or (plist-get job :running) (plist-get job :cancelled) (plist-get job :blocked)
+            (not (eq job wnn-sync-frequency-recovery--job)))
+    (error "Recovery launch no longer owns its reservation"))
+  (let* ((base (expand-file-name "~/tmp/codex/"))
+         (attempt (make-symbol "wnn-recovery-attempt")) work process command)
+    (make-directory base t)
+    (setq work (make-temp-file (expand-file-name "wnn-auto-recovery-" base) t))
+    (set-file-modes work #o700)
+    (setf (plist-get job :attempts) (1+ (plist-get job :attempts))
+          (plist-get job :attempt-token) attempt
+          (plist-get job :job-id) (secure-hash 'sha256 (format "%S/%S/%s" attempt (current-time) work))
+          (plist-get job :report) (expand-file-name "report.json" work))
+    (setq command (list (or (executable-find "python3") (error "python3がありません")) "-I" "-B"))
+    (if (eq (plist-get job :kind) 'ud)
+        (let ((request (expand-file-name "request.json" work))
+              (emacs (file-truename (expand-file-name invocation-name invocation-directory)))
+              (value (wnn-sync-frequency-recovery--prepare-ud job)))
+          (unless (file-executable-p emacs) (error "Emacs実行ファイルを確認できません"))
+          (wnn-froll--new request value)
+          (setq command
+                (append command (list (plist-get job :supervisor) "--request" request
+                                      "--report" (plist-get job :report)
+                                      "--worker" (plist-get job :worker) "--emacs" emacs
+                                      "--timeout" "20" "--max-output" "65536"))))
+      (setq command (append command (list (plist-get job :worker) work))))
+    ;; The spawn and ownership attachment are one quit-inhibited step.  Any
+    ;; setup failure still installs a terminal collector and requests EOF.
+    (let ((inhibit-quit t) attached)
+      (unwind-protect
+          (progn
+            (setq process
+                  (make-process :name "wnn-frequency-recovery"
+                                :buffer (generate-new-buffer " *Wnn automatic recovery log*")
+                                :command command :connection-type 'pipe :coding 'utf-8-unix
+                                :noquery nil :sentinel #'ignore))
+            (setf (plist-get job :process) process (plist-get job :running) t
+                  (plist-get job :child-reaped) nil)
+            (process-put process 'job job)
+            (process-put process 'attempt-token attempt)
+            (process-put process 'deadline
+                         (run-at-time (if (eq (plist-get job :kind) 'ud) 30 240) nil
+                                      (lambda () (wnn-sync-frequency-recovery--eof process job attempt))))
+            ;; Installing a sentinel on an already dead process can collect
+            ;; it immediately, so publish running before installing it.
+            (wnn-sync-frequency-recovery--notify 'running)
+            (set-process-sentinel process #'wnn-sync-frequency-recovery--finish)
+            (setq attached t))
+        (when (and process (not attached))
+          (setf (plist-get job :process) process (plist-get job :running) t
+                (plist-get job :cancelled) t (plist-get job :child-reaped) nil)
+          (process-put process 'job job)
+          (process-put process 'attempt-token attempt)
+          (set-process-sentinel process #'wnn-sync-frequency-recovery--finish)
+          (wnn-sync-frequency-recovery--eof process job attempt))))
+    (unless (process-live-p process) (wnn-sync-frequency-recovery--finish process "already exited"))))
+
+(defun wnn-sync-frequency-recovery--safe-p (result)
+  (and (equal (alist-get 'status result) "done")
+       (eq t (alist-get 'recovery_only result)) (eq t (alist-get 'safe_to_restore result))
+       (eql 0 (alist-get 'new_writes result)) (eql 0 (alist-get 'http_requests result))
+       (eq t (alist-get 'same_server result))))
+
+(defun wnn-sync-frequency-recovery--bound-ud-p (job result)
+  (and (eql 1 (alist-get 'version result))
+       (equal (plist-get job :job-id) (alist-get 'job_id result))
+       (equal "ud" (alist-get 'kind result)) (eq t (alist-get 'child_reaped result))))
+(defun wnn-sync-frequency-recovery--safe-ud-p (job result)
+  (and (wnn-sync-frequency-recovery--bound-ud-p job result)
+       (equal "ok" (alist-get 'status result))
+       (cl-every (lambda (key) (eq t (alist-get key result)))
+                 '(recovery_only safe_to_restore pending_clear gate_clear target_validated))
+       (eql 0 (alist-get 'set_calls result)) (eql 0 (alist-get 'http_requests result))))
+
+(defun wnn-sync-frequency-recovery--finish (process _event)
+  (let* ((job (process-get process 'job)) (attempt (process-get process 'attempt-token)))
+    (when (and (wnn-sync-frequency-recovery--owned-p process job attempt)
+               (not (process-live-p process)) (not (process-get process 'handled)))
+      (wnn-sync-frequency-recovery--initialize-slots job)
+      (process-put process 'handled t)
+      (when (timerp (process-get process 'deadline)) (cancel-timer (process-get process 'deadline)))
+      (setf (plist-get job :running) nil)
+      (let* ((json-object-type 'alist) (json-key-type 'symbol) (json-false :false) (json-null :null)
+             (report (plist-get job :report))
+             (result (condition-case nil
+                         (when (and report (not (file-symlink-p report)) (file-regular-p report)
+                                    (<= (file-attribute-size (file-attributes report)) (* 1024 1024)))
+                           (json-read-file report))
+                       (error nil)))
+             (ud (eq (plist-get job :kind) 'ud)))
+        (setf (plist-get job :child-reaped)
+              (or (not ud) (wnn-sync-frequency-recovery--bound-ud-p job result)))
+        (setq wnn-sync-frequency-recovery--last-report report)
+        (cond
+         ((plist-get job :cancelled)
+          (wnn-sync-scheduler-unregister 'recovery)
+          (wnn-sync-frequency-recovery--notify 'review-required "回復を手動停止しました。未完了記録を保持しています"))
+         ((not (wnn-sync-frequency-recovery--current-p job))
+          (wnn-sync-scheduler-unregister 'recovery)
+          (wnn-sync-frequency-recovery--notify 'review-required "回復中に対象の設定・Tamago環境が変わりました"))
+         ((and (eq (process-status process) 'exit) (= (process-exit-status process) 0)
+               (if ud (wnn-sync-frequency-recovery--safe-ud-p job result)
+                 (wnn-sync-frequency-recovery--safe-p result)))
+          (setf (plist-get job :completed) t)
+          (let ((idle (current-idle-time)))
+            (if (and idle (>= (float-time idle) wnn-sync-frequency-recovery--idle)
+                     (not (input-pending-p)) (not (wnn-sync-frequency-recovery--busy)))
+                (wnn-sync-frequency-recovery--resume job)
+              (wnn-sync-frequency-recovery--notify 'waiting-resume))))
+         ((if ud
+              (and (wnn-sync-frequency-recovery--bound-ud-p job result)
+                   (member (alist-get 'status result) '("error" "failed"))
+                   (eq t (alist-get 'retryable result)))
+            (member (alist-get 'error_type result)
+                    '("TimeoutError" "OSError" "ConnectionError" "InterruptedError"
+                      "TimeoutExpired" "PendingControlApplication")))
+          (setq wnn-sync-frequency-recovery--next-at
+                (+ (float-time)
+                   (min 900 (* 60 (expt 2 (min 4 (max 0 (1- (plist-get job :attempts)))))))))
+          (wnn-sync-frequency-recovery--notify 'waiting-retry
+                                              (or (alist-get 'error_type result) "一時的な回復待ち")))
+         (t
+          (wnn-sync-scheduler-unregister 'recovery)
+          (wnn-sync-frequency-recovery--notify 'review-required
+                                              (or (alist-get 'error_type result) "回復の完了記録を確認できません"))))))))
+
+(defun wnn-sync-frequency-recovery--startup-valid-p (job)
+  (and (eq job wnn-sync-frequency-recovery--startup-job)
+       (not (plist-get job :cancelled)) (not (plist-get job :blocked))
+       (wnn-sync-frequency-recovery--current-p job)))
+
+(defun wnn-sync-frequency-recovery--startup-finished (job state &optional failure)
+  "Consume daily startup only for the retained completed recovery."
+  (when (eq job wnn-sync-frequency-recovery--startup-job)
+    (condition-case problem
+        (cond
+         ((not (wnn-sync-frequency-recovery--startup-valid-p job))
+          (error "回復後の起動対象が変わったか停止されました"))
+         (wnn-sync-frequency-recovery--job
+          (setf (plist-get wnn-sync-frequency-recovery--job :wanted) (copy-sequence (plist-get job :wanted))
+                (plist-get wnn-sync-frequency-recovery--job :fixed-wanted) (plist-get job :fixed-wanted))
+          (setq wnn-sync-frequency-recovery--startup-job nil))
+         ((memq state '(waiting-tamago waiting-lock recovering))
+          (wnn-sync-frequency-recovery--notify 'waiting-startup))
+         ((eq state 'enabled)
+          (when (and (plist-get job :fixed-wanted) (not (bound-and-true-p wnn-fixed-auto--enabled)))
+            (error "固定辞書頻度の起動を確認できません"))
+          (when (car (plist-get job :wanted)) (wnn-sync-auto-mode 1))
+          (setq wnn-sync-frequency-recovery--startup-job nil)
+          (wnn-sync-frequency-recovery--notify 'done))
+         (t (error "%s" (or failure "通常の起動条件を再確認してください"))))
+      ((error quit)
+       (wnn-sync-frequency-recovery--stop-modes)
+       (let ((owner (plist-get job :owner)))
+         (when owner (setf (plist-get owner :paused) t (plist-get owner :status) "failed")))
+       (wnn-sync-frequency-recovery--notify 'review-required (error-message-string problem))))))
+
+(defun wnn-sync-frequency-recovery--resume (job)
+  "Revalidate startup; vocabulary returns only after all startup succeeds."
+  (when (and (eq job wnn-sync-frequency-recovery--job)
+             (not (plist-get job :cancelled)) (not (plist-get job :blocked)))
+    (let* ((owner (plist-get job :owner)) (wanted (plist-get job :wanted))
+           (fixed-wanted (if (plist-member job :fixed-wanted) (plist-get job :fixed-wanted)
+                           (or (and owner t) wnn-sync-fixed-frequency-at-startup))))
+      (wnn-sync-frequency-recovery--initialize-slots job)
+      (condition-case problem
+          (progn
+            (unless (wnn-sync-frequency-recovery--current-p job) (error "回復対象が変わりました"))
+            (when (and owner (not (eq owner wnn-fixed-special-pilot--job))) (error "停止jobが変わりました"))
+            (when owner
+              (setf (plist-get owner :paused) nil (plist-get owner :status) "recovered")
+              (when (eq owner wnn-fixed-auto--job) (setq wnn-fixed-auto--job nil)))
+            (setf (plist-get job :fixed-wanted) fixed-wanted)
+            (wnn-sync-scheduler-unregister 'recovery)
+            (setq wnn-sync-frequency-recovery--job nil wnn-sync-frequency-recovery--startup-job job)
+            (let* ((wnn-sync-frequency-join-at-startup (nth 2 wanted))
+                   (wnn-sync-fixed-frequency-at-startup fixed-wanted)
+                   (wnn-fdaily--restore-options
+                    (list :wanted (copy-sequence wanted) :join (nth 2 wanted)
+                          :fixed fixed-wanted :recovery-job job))
+                   (state (wnn-sync-frequency-enable)))
+              (wnn-sync-frequency-recovery--startup-finished job state)))
+        ((error quit)
+         (wnn-sync-frequency-recovery--stop-modes)
+         (unless wnn-sync-frequency-recovery--job
+           (setq wnn-sync-frequency-recovery--job job wnn-sync-frequency-recovery--startup-job nil))
+         (when owner (setf (plist-get owner :paused) t (plist-get owner :status) "failed"))
+         (wnn-sync-frequency-recovery--notify 'review-required (error-message-string problem)))))))
+
+(defun wnn-sync-frequency-recovery-cancel ()
+  "Stop the owned reservation without clearing durable recovery records."
+  (interactive)
+  (let ((job (or wnn-sync-frequency-recovery--job wnn-sync-frequency-recovery--startup-job)))
+    (when job
+      (wnn-sync-frequency-recovery--initialize-slots job)
+      (setf (plist-get job :cancelled) t)
+      (wnn-sync-scheduler-unregister 'recovery)
+      (when (and (boundp 'wnn-fdaily--pending-options)
+                 (eq job (plist-get wnn-fdaily--pending-options :recovery-job)))
+        (wnn-fdaily--retire-wait))
+      (let ((process (plist-get job :process)))
+        (when process (wnn-sync-frequency-recovery--eof process job (plist-get job :attempt-token))))
+      (wnn-sync-frequency-recovery--stop-modes)
+      (wnn-sync-frequency-recovery--notify 'review-required "回復を手動停止しました。未完了記録を保持しています"))))
+
+(defun wnn-sync-frequency-recovery-retry ()
+  "Retry the retained owner only after collecting its previous attempt."
+  (interactive)
+  (let ((job (or wnn-sync-frequency-recovery--job wnn-sync-frequency-recovery--startup-job)))
+    (unless job (user-error "保持している回復はありません"))
+    (wnn-sync-frequency-recovery--initialize-slots job)
+    (when (plist-get job :running)
+      (if (process-live-p (plist-get job :process))
+          (user-error "前の回復処理の終了を待ってください")
+        (wnn-sync-frequency-recovery--finish (plist-get job :process) "collected before retry")))
+    (when (plist-get job :running) (user-error "前の回復結果の回収を待ってください"))
+    (when (and (eq (plist-get job :kind) 'ud) (plist-get job :process)
+               (not (plist-get job :child-reaped)))
+      (user-error "専用子プロセスの終了証明がありません。再試行を停止しています"))
+    (unless (or (eq job wnn-sync-frequency-recovery--job)
+                (eq job wnn-sync-frequency-recovery--startup-job))
+      (user-error "回復予約が変わりました。状態を確認してください"))
+    (when (and (boundp 'wnn-fdaily--pending-options)
+               (eq job (plist-get wnn-fdaily--pending-options :recovery-job)))
+      (wnn-fdaily--retire-wait))
+    (setq wnn-sync-frequency-recovery--job job wnn-sync-frequency-recovery--startup-job nil
+          wnn-sync-frequency-recovery--next-at 0)
+    (setf (plist-get job :cancelled) nil (plist-get job :blocked) nil
+          (plist-get job :token) (make-symbol "wnn-recovery"))
+    (wnn-sync-frequency-recovery--stop-modes)
+    (wnn-sync-frequency-recovery--notify (if (plist-get job :completed) 'waiting-resume 'waiting-idle))
+    (wnn-sync-frequency-recovery--register)))
+
+(defun wnn-sync-frequency-recovery-status ()
+  "Display bounded status; never read files, RPC or authentication."
+  (interactive)
+  (let* ((job (or wnn-sync-frequency-recovery--job wnn-sync-frequency-recovery--startup-job))
+         (result (list :state wnn-sync-frequency-recovery--state
+                      :kind (plist-get job :kind)
+                      :error wnn-sync-frequency-recovery--error
+                      :attempts (plist-get job :attempts)
+                      :report (or (plist-get job :report)
+                                  wnn-sync-frequency-recovery--last-report))))
+    (when (called-interactively-p 'interactive)
+      (with-current-buffer (get-buffer-create "*Wnn frequency recovery*")
+        (let ((inhibit-read-only t)) (erase-buffer) (pp result (current-buffer)) (special-mode))
+        (pop-to-buffer (current-buffer))))
+    result))
+(provide 'wnn-sync-frequency-recovery)

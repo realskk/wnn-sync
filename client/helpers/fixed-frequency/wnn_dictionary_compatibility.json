@@ -1,0 +1,31 @@
+{
+  "format": "pos-only-v1",
+  "dictionary": "kihon",
+  "count": 28331,
+  "sharing_version": "be1ddbd48a16850e9600a59096513a337ae6345bd5434fb870f3d1f4c36a14ac",
+  "physical_version": "e926f2396c816133a89d681091c5a0231a311f7b5bc6c69cd86cde0f162bdca3",
+  "hinsi_sha256": "50dac283e469212f5069f540ec18211a251a027e2682a18982829fec3f86f6d6",
+  "grammar_payload_sha256": "dd5ad3cbce0180b6582383b6fe8be66a974dee05a2faada6afd0acca5cc58915",
+  "edits": [
+    {
+      "serial": 398,
+      "before": 24,
+      "after": 71
+    },
+    {
+      "serial": 399,
+      "before": 24,
+      "after": 71
+    },
+    {
+      "serial": 8362,
+      "before": 65014,
+      "after": 70
+    },
+    {
+      "serial": 21311,
+      "before": 65014,
+      "after": 70
+    }
+  ]
+}

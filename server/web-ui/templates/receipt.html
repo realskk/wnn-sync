@@ -1,0 +1,7 @@
+{% extends 'base.html' %}{% block title %}受付結果 · Wnn{% endblock %}{% block content %}
+<p class="eyebrow">操作の受付結果</p><h1>{{ '操作を受け付けました' if live else '試用データへ保存しました' }}</h1>
+<p>操作ID：<code>{{ result.operation_id }}</code></p>
+{% if kind == 'fixed' %}<p>{{ result.targets|length }}件の{{ '使用禁止' if result.action == 'disable' else '使用禁止の解除' }}を{{ '記録しました。' if live else '試用台帳へ記録しました。' }}</p>
+<p>{% if live %}各端末の次回の自動同期で反映します。受付時点では、端末での保存完了は未確認です。{% else %}学習頻度は変更していません。現用クライアントには配信していません。{% endif %}</p>
+{% else %}<p>udの操作履歴を{{ '記録しました。' if live else '試用台帳へ記録しました。' }}</p><p>{% if live %}{{ 'mariへ保存済みです。他端末は通常同期で受信します。' if result.applied else '受付済みです。mariへの保存は未確認です。履歴は保持しています。' }}{% else %}{{ '試用コピーへ保存済みです。' if result.applied else '試用コピーへの保存は未確認です。履歴は保持しています。' }}{% endif %}</p>{% endif %}
+<p><a href="{{ url_for('history') }}">操作履歴を見る</a> ／ <a href="{{ url_for('manage') }}">候補の管理へ</a></p>{% endblock %}

@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.elc
+*.o
+*~
+client/helpers/fixed-frequency/bin/
+client/helpers/bin/
+/server/commands/wnn-dic-search
+/server/commands/wnn-dic-add
+/server/commands/wnn-dic-delete
+/server/commands/wnn-dic-save
+/server/commands/wnn-dic-lock
