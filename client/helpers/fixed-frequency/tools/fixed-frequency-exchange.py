@@ -149,8 +149,19 @@ class Exchange:
         return tickets
 
     def remaining(self):
+        """Raw counts, including disabled entries retained for restoration."""
+        return self.backlog(classify=False)[:2]
+
+    def backlog(self,classify=True):
+        """Count sent-side work, all inbox rows and the disabled subset."""
         with self.transfer._connection() as connection:
             self._meta(connection)
             pending=connection.execute('SELECT count(*) FROM transfer_requests r LEFT JOIN exchange_delivery d ON d.request_id=r.request_id WHERE d.request_id IS NULL').fetchone()[0]
             inbox=connection.execute('SELECT count(*) FROM exchange_inbox').fetchone()[0]
-            return pending,inbox
+            held=0
+            if inbox and classify:
+                # 禁止解除時に使う受信記録は消さず、通常の反映待ちと分ける。
+                for serial in set(getattr(self.observation,'disabled_serials',lambda:())()):
+                    if connection.execute('SELECT 1 FROM exchange_inbox WHERE serial=?',(serial,)).fetchone():
+                        held+=1
+            return pending,inbox,held

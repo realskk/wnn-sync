@@ -114,6 +114,23 @@
            wnn-fixed-special-pilot--modes (plist-get job :wanted))
   (dolist (entry (plist-get job :schedule)) (set (car entry) (cdr entry))))
 
+(defun wnn-fixed-special-pilot--backlog (result)
+  "Count only the last round per dictionary. Leave partial and old reports unknown."
+  (ignore-errors
+    (let ((rows (alist-get 'dictionaries result)) (pending 0) (held 0) (send 0))
+      (when (and (equal (alist-get 'status result) "done") (= (length rows) 26))
+        (catch 'unknown
+          (dolist (row rows)
+            (let* ((round (alist-get 'round (car (last (alist-get 'rounds row)))))
+                   (total (alist-get 'inbox_remaining round))
+                   (disabled (alist-get 'disabled_held round))
+                   (out (alist-get 'send_remaining round)))
+              (unless (and (natnump total) (natnump disabled) (<= disabled total) (natnump out))
+                (throw 'unknown nil))
+              (setq pending (+ pending (- total disabled))
+                    held (+ held disabled) send (+ send out))))
+          (list (cons 'pending pending) (cons 'held held) (cons 'outgoing send)))))))
+
 (defun wnn-fixed-special-pilot-report (&optional quiet force-display)
   (interactive)
   (let ((job wnn-fixed-special-pilot--job))
@@ -187,6 +204,10 @@
                                 (if (plist-get job :maintenance) "通常処理" "初回処理")
                                 (length rounds) (length repeated)))
                 (when (plist-get job :maintenance)
+                  (let ((counts (wnn-fixed-special-pilot--backlog result)))
+                    (when counts
+                      (insert (format "送信待ち: %d件 / 受信済みの反映待ち: %d件 / 使用禁止で保留: %d件\n"
+                                      (alist-get 'outgoing counts) (alist-get 'pending counts) (alist-get 'held counts)))))
                   (insert (format "残件: %s\n" (if (eq t (alist-get 'cycle_complete result)) "なし" "あり（次回へ保持）")))))
               ;; incompleteは上限だけでなく、読み取り失敗による未照合も含む。
               (dolist (dictionary (alist-get 'dictionaries result))
@@ -252,13 +273,22 @@
       (wnn-fixed-special-pilot--progress-fields job)
       (let ((success (and (eq (process-status process) 'exit) (= (process-exit-status process) 0)
                           (equal (alist-get 'status result) "done")))
+            (isolated (and (plist-get job :daily)
+                           (eq (process-status process) 'exit) (= (process-exit-status process) 1)
+                           (equal (alist-get 'status result) "failed")
+                           (eq t (alist-get 'same_server result))
+                           (equal (alist-get 'safety_scope result) "clear-target-and-terminal-local-write-journals")
+                           (member (alist-get 'isolated result) '("checkpoint" "authentication"))))
             (retryable (and (eq (process-status process) 'exit) (= (process-exit-status process) 1)
                             (equal (alist-get 'status result) "failed")
                             (eq t (alist-get 'retryable result)))))
         (when (and (eq job wnn-fixed-special-pilot--job)
-                   (or success retryable) (eq t (alist-get 'safe_to_restore result)))
+                   (or success retryable isolated) (eq t (alist-get 'safe_to_restore result)))
           (condition-case failure
               (progn
+                (when (and isolated (equal (alist-get 'isolated result) "authentication"))
+                  (wnn-sync-forget-password)
+                  (setq retryable t))
                 (wnn-fixed-special-pilot--restore job)
                 (setf (plist-get job :paused) nil (plist-get job :retryable) retryable)
                 (when success
@@ -273,13 +303,14 @@
         (when (and (plist-get job :daily) (plist-get job :catalog) (fboundp 'wnn-sync-health-record))
           (wnn-sync-health-record 'fixed
            (if (equal (plist-get job :status) "done") 'done 'failed) file
-           (list (cons 'completed (or (plist-get job :completed) 0))
+           (append (wnn-fixed-special-pilot--backlog result)
+            (list (cons 'completed (or (plist-get job :completed) 0))
                  (cons 'words (alist-get 'words result))
                  (cons 'reason (alist-get 'error_type result))
                  (cons 'remaining (cond ((not (equal (plist-get job :status) "done")) "unknown")
                                         ((eq t (alist-get 'cycle_complete result)) "no")
                                         ((eq json-false (alist-get 'cycle_complete result)) "yes")
-                                        (t "unknown"))))))
+                                        (t "unknown")))))))
         ;; Diagnostic rendering must not suppress completion ownership cleanup.
         (condition-case nil
             (wnn-fixed-special-pilot-report)

@@ -97,9 +97,9 @@ def run(application, transport, accept, fetch, *, max_applications=8,
                 if result['status'] != 'done':return deferred(result)
                 summary['applied']+=int(result['rebased'])
             exchange.plans(reconcile_only=True)
-            remaining,inbox=exchange.remaining()
-            summary.update(send_remaining=remaining,inbox_remaining=inbox)
-            if summary['feed_has_more'] or remaining or inbox:summary['status']='incomplete'
+            remaining,inbox,held=exchange.backlog()
+            summary.update(send_remaining=remaining,inbox_remaining=inbox,disabled_held=held)
+            if summary['feed_has_more'] or remaining or inbox>held:summary['status']='incomplete'
             need_checkpoint=observation._state()['pending_count'] >= checkpoint_batches
         phase='checkpoint'
         if need_checkpoint:

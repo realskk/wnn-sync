@@ -48,6 +48,7 @@ def build(output):
                 with path.open('rb') as stream:tar.addfile(info,stream)
     archive(output/f'wnn-sync-{version}.tar',client,ROOT/'client',f'wnn-sync-{version}')
     archive(output/f'wnn-sync-{version}-source.tar.gz',all_files,ROOT,f'wnn-sync-{version}-source')
+    (output/'prepare-update.py').write_bytes((ROOT/'tools/prepare-update.py').read_bytes())
     sums=''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.name+'\n' for p in sorted(output.iterdir()))
     (output/'SHA256SUMS').write_text(sums)
     print(output)

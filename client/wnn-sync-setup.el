@@ -57,9 +57,9 @@ Loading the package alone does nothing. Authentication, dictionary placement
 and first enrollment remain explicit. Disabling retains all local records."
   :global t :group 'wnn-sync :lighter nil
   (setq wnn-sync-startup-error nil)
-  (if (not wnn-sync-mode) (wnn-sync-setup--stop)
+  (if (not wnn-sync-mode) (progn (wnn-sync-vault--cancel) (wnn-sync-setup--stop))
     (condition-case failure
-        (wnn-sync-setup--start)
+        (progn (wnn-sync-setup--start) (wnn-sync-vault--startup))
       (error
        (setq wnn-sync-mode nil wnn-sync-startup-error (car failure))
        (wnn-sync-setup--stop)

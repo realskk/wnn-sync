@@ -70,7 +70,7 @@ METRICS accepts counts and remaining=yes/no/unknown only, never word contents."
                        (report . ,report)
                        (success_report . ,(if success report (alist-get 'success_report previous)))))
              temporary)
-        (dolist (key '(completed words))
+        (dolist (key '(completed words pending held outgoing))
           (let ((value (alist-get key metrics)))
             (when (and (integerp value) (>= value 0)) (push (cons key value) record))))
         (let ((remaining (alist-get 'remaining metrics)))
@@ -167,6 +167,19 @@ METRICS accepts counts and remaining=yes/no/unknown only, never word contents."
                :live-job (and (eq (nth 0 row) 'fixed) job)
                :success (if (and (numberp live-success) (> live-success (or stored-success 0))) live-success stored-success)
                :record record :record-condition (cdr read)))) rows)))
+(defun wnn-sync-health--stopped-warning ()
+  "Prefer the live pause owner over a previous successful startup."
+  (let ((job (wnn-sync-health--value 'wnn-fixed-special-pilot--job)))
+    (cond
+     ((and (plist-get job :paused)
+           (eq (wnn-sync-health--fixed-pause-reason job) 'fixed-review-required))
+      "要確認: 固定頻度の処理が停止し、他の同期の復帰を保留しています。M-x wnn-fixed-catalog-cycle-report")
+     ((and (wnn-sync-health--value 'wnn-sync-mode)
+           (eq (wnn-sync-health--value 'wnn-fdaily--state) 'enabled)
+           (not (wnn-sync-health--value 'wnn-sync-scheduler--tasks))
+           (not (timerp (wnn-sync-health--value 'wnn-sync-scheduler--timer))))
+      "定期同期の予約なし: 起動済みですが、共通スケジューラに実行予定がありません。"))))
+
 ;;;###autoload
 (defun wnn-sync-health-status ()
   "Show configuration, live waiting state and persisted completion evidence."
@@ -178,6 +191,14 @@ METRICS accepts counts and remaining=yes/no/unknown only, never word contents."
         (let ((inhibit-read-only t))
           (erase-buffer)
           (insert (format "WnnSync 同期状況\n端末: %s\n確認: %s\n\n" (system-name) (wnn-sync-health--time (float-time))))
+          (let ((warning (wnn-sync-health--stopped-warning)))
+            (when warning (insert warning "\n\n")))
+          (when (fboundp 'wnn-sync--auto-auth-ready-p)
+            (insert (format "認証情報: %s / 端末保存: %s\n"
+                            (if (ignore-errors (wnn-sync--auto-auth-ready-p)) "取得済み" "未取得")
+                            (or (wnn-sync-health--value 'wnn-sync-vault--state) "未確認")))
+            (when (eq (wnn-sync-health--value 'wnn-sync-vault--state) 'locked)
+              (insert "保存値を読み出せません。鍵の解除後に M-x wnn-sync-unlock-password を実行してください。\n")))
           (insert "設定が有効であることと、同期の成功記録は別です。gで再表示。\n\n")
           (dolist (row rows)
             (let ((record (plist-get row :record)))
@@ -205,6 +226,10 @@ METRICS accepts counts and remaining=yes/no/unknown only, never word contents."
               (when record
                 (insert (format "直近の結果: %s / %s\n" (alist-get 'status record) (wnn-sync-health--time (alist-get 'attempt_at record))))
                 (when (eq (plist-get row :kind) 'fixed)
+                  (when (and (natnump (alist-get 'pending record))
+                             (natnump (alist-get 'held record)) (natnump (alist-get 'outgoing record)))
+                    (insert (format "送信待ち: %d件 / 受信済みの反映待ち: %d件 / 使用禁止で保留: %d件\n"
+                                    (alist-get 'outgoing record) (alist-get 'pending record) (alist-get 'held record))))
                   (insert (format "直近の完了辞書: %s / 26、残件: %s\n"
                                   (or (alist-get 'completed record) "不明")
                                   (or (cdr (assoc (alist-get 'remaining record) '(("yes" . "あり（次周期へ）") ("no" . "なし")))) "未確認"))))

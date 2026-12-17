@@ -453,6 +453,21 @@ def retryable_failure(error):
     return isinstance(error,(PendingControlApplication,TimeoutError,ConnectionError,InterruptedError,subprocess.TimeoutExpired))
 
 
+def verified_isolation(error, validate, process, opened, names, lock, group, proofs):
+    """Permit other modes to resume only after an independent local audit."""
+    rejected=isinstance(error,TransportError) and error.code=='http_status' and error.http_status in (401,403)
+    if not rejected and not isinstance(error,state_module.initial.core.checkpoint_module.CheckpointReview):
+        return None
+    try:
+        validate()
+        if checker.identity()!=process:return None
+        if not safe_after_read_failure(opened,names,lock,group,proofs):return None
+        if checker.identity()!=process:return None
+    except Exception:
+        return None
+    return 'authentication' if rejected else 'checkpoint'
+
+
 class CatalogRotation:
     """Only scheduling position, independent of dictionary/learning baselines.
 
@@ -550,6 +565,13 @@ def run(password,work,*,names=('special',),round_limit=8,wait_idle=lambda:None,m
             if checker.identity()!=process:raise ValueError('jserver generation changed before final check')
             bindings.verify_files(proofs)
         except BaseException as error:
+            if maintenance and not recovery_only:
+                isolated=verified_isolation(error,validate,process,opened_all,names,lock,group,proofs)
+                if isolated:
+                    result=failure_report(error,work)
+                    result.update(safe_to_restore=True,isolated=isolated,same_server=True,
+                                  retryable=False,safety_scope='clear-target-and-terminal-local-write-journals')
+                    return result
             if (maintenance and retryable_failure(error)
                     and safe_after_read_failure(opened_all,names,lock,group,proofs)):
                 result=failure_report(error,work)

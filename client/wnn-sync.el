@@ -4,7 +4,7 @@
 ;; Author: realskk
 ;; URL: https://github.com/realskk/wnn-sync
 ;; SPDX-License-Identifier: GPL-2.0-or-later
-;; Version: 0.13.2
+;; Version: 0.14.0
 ;; Package-Requires: ((emacs "30.1"))
 ;; Keywords: languages, convenience
 ;;
@@ -47,7 +47,8 @@
   "Record and synchronize FreeWnn dictionary operations."
   :group 'applications
   :prefix "wnn-sync-")
-(defconst wnn-sync-version "0.11.0")
+(defconst wnn-sync-version "0.14.0")
+(require 'wnn-sync-vault)
 
 (defvar wnn-sync--async-run nil "Current asynchronous synchronization, if any.")
 (defvar wnn-sync--local-operation nil "Non-nil during a foreground operation.")
@@ -437,7 +438,10 @@ are ignored; no automatic repair or deletion is attempted."
          (secret (plist-get entry :secret))
          (value (if (functionp secret) (funcall secret) secret)))
     (unless value
-      (if prompt (setq value (read-passwd "Wnn同期のHTTPパスワード: "))
+      (if prompt
+          (progn
+            (setq value (read-passwd "Wnn同期のHTTPパスワード: "))
+            (when wnn-sync-vault--capture (setq wnn-sync-vault--entered value)))
         (user-error "No auth-source password; use an interactive send command")))
     (unless (and (stringp value) (> (length value) 0)) (user-error "Empty password"))
     value))
@@ -600,6 +604,7 @@ Verify certificates, refuse redirects, and inhibit cookies."
       (error "Missing HTTP status"))
     (let ((code (string-to-number (match-string 1)))
           (case-fold-search t))
+      (when (memq code '(401 403)) (wnn-sync-forget-password))
       (unless (memq code '(200 202))
         (signal 'wnn-sync-send-error (list (format "HTTP %d; operation retained" code))))
       (unless (re-search-forward "\r?\n\r?\n" nil t) (error "Missing headers"))
@@ -1282,6 +1287,7 @@ With CALLBACK, return a request handle without waiting."
     (unless (looking-at "HTTP/[0-9.]+ \\([0-9]\\{3\\}\\)\\(?: \\|$\\)")
       (error "Missing HTTP status"))
     (let ((code (string-to-number (match-string 1))) (case-fold-search t))
+      (when (memq code '(401 403)) (wnn-sync-forget-password))
       (unless (= code 200)
         (signal 'wnn-sync-fetch-error
                 (list (if (= code 409)
@@ -1974,6 +1980,8 @@ that summary.  Each phase is bounded by `wnn-sync-max-operations-per-run'."
                        :target-mismatch 'unknown :receive-complete nil :limited nil
                        :pending-sequence nil :phase 'preflight :error nil :failed-operation-id nil))
          identity file directory env dictionary-id initial-context
+         (wnn-sync-vault--capture (called-interactively-p 'interactive))
+         (wnn-sync-vault--entered nil)
          secret-ready secret-value
          (original-secret (symbol-function 'wnn-sync--secret)))
      (cl-labels
@@ -2077,7 +2085,9 @@ that summary.  Each phase is bounded by `wnn-sync-max-operations-per-run'."
                (+ (plist-get result :sent) (plist-get result :superseded)
                   (plist-get result :accepted-pending))
                (plist-get result :received) (plist-get result :position))
-      (when (called-interactively-p 'interactive) (wnn-sync--show-sync-result result))
+      (when wnn-sync-vault--capture
+        (wnn-sync-vault--offer result)
+        (wnn-sync--show-sync-result result))
       result))))
 
 (cl-defstruct (wnn-sync--run (:constructor wnn-sync--make-run))
@@ -2145,7 +2155,7 @@ that summary.  Each phase is bounded by `wnn-sync-max-operations-per-run'."
       ;; A dropped network must not require a new password before automatic
       ;; recovery.  A rejected credential does, and remains scoped to its URL.
       (when (and (eq (plist-get result :status) 'failed)
-                 (or (not (wnn-sync--run-owner run)) (eq failure 'wnn-sync-auth-error)))
+                 (eq failure 'wnn-sync-auth-error))
         (wnn-sync-forget-password))
       (setq wnn-sync-last-result (copy-tree result))
       (when (eq run wnn-sync--async-run)
@@ -2614,7 +2624,10 @@ inspection.  Return the same data as a plist for noninteractive callers."
 (defun wnn-sync-forget-password ()
   "Forget the HTTP password held for this Emacs session."
   (interactive)
-  (setq wnn-sync--credential nil))
+  (wnn-sync-vault--cancel)
+  (setq wnn-sync--credential nil
+        wnn-sync-vault--state 'forgotten
+        wnn-sync-vault--suppressed (ignore-errors (wnn-sync-vault--scope))))
 
 (defun wnn-sync--remember-secret (original url prompt)
   "Reuse ORIGINAL's credential only for the same endpoint and account."
@@ -2628,16 +2641,19 @@ inspection.  Return the same data as a plist for noninteractive callers."
         secret))))
 
 (defun wnn-sync--clear-on-send-error (original &rest args)
-  "Clear the session credential on failure; never retry automatically."
+  "Retain a session across transport failures. HTTP rejection clears it at parse time."
   (condition-case failure
       (apply original args)
-    ((error quit)
+    ((wnn-sync-send-error wnn-sync-fetch-error file-error quit)
+     (signal (car failure) (cdr failure)))
+    (error
      (wnn-sync-forget-password)
      (signal (car failure) (cdr failure)))))
 
 (defun wnn-sync--check-sync-result (result)
-  "Clear the session credential after a failed sync RESULT."
-  (when (plist-get result :error) (wnn-sync-forget-password))
+  "Keep the credential across local and network errors."
+  (when (memq (plist-get result :error) '(auth-failed wnn-sync-auth-error))
+    (wnn-sync-forget-password))
   result)
 
 (defun wnn-sync--reject-old-ud (dictionary &rest _)

@@ -34,6 +34,10 @@ MAX_BYTES=128*1024*1024
 CANDIDATE=re.compile(r'[0-9a-f]{32}(?:\.bin|\.saved\.bin|\.batch\.json|\.application\.json)')
 
 
+class CheckpointReview(ReviewRequired):
+    """A fixed-only maintenance fault. Never implies it is safe to resume."""
+
+
 class Checkpoint:
     def __init__(self,transfer):
         self.transfer=transfer;self.observation=transfer.observation
@@ -143,6 +147,12 @@ class Checkpoint:
             application_sha256=hashlib.sha256(obs.encoded(application)).hexdigest())
 
     def run(self,checkpoint=lambda _:None,check=lambda:None):
+        try:
+            return self._run(checkpoint,check)
+        except ReviewRequired as error:
+            raise CheckpointReview(str(error)) from error
+
+    def _run(self,checkpoint,check):
         self._poll=check
         def boundary(point):
             check();checkpoint(point);check()
