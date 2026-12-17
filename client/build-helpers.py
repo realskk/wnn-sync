@@ -44,7 +44,7 @@ def verify_source(root):
 
 def build(data, platform, *, root=ROOT):
     root = Path(root).absolute()
-    data = Path(data).absolute()
+    data = Path(data).expanduser().absolute()
     if data.is_symlink() or (data.exists() and data.stat().st_uid != os.geteuid()):
         raise ValueError('Owned local data directory required')
     manifest = verify_source(root)

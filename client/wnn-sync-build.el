@@ -24,7 +24,7 @@ No dictionary operations, authentication, HTTP, sudo or participant creation."
     (setq wnn-sync-build--process
           (make-process :name "wnn-sync-build" :buffer buffer :connection-type 'pipe
                         :command (list python "-I" "-B" (expand-file-name "build-helpers.py" wnn-sync-build--directory)
-                                  "--data-directory" (locate-user-emacs-file "wnn-sync/")
+                                  "--data-directory" (expand-file-name (locate-user-emacs-file "wnn-sync/"))
                                   "--platform" system-configuration)
                         :sentinel
                         (lambda (process _event)

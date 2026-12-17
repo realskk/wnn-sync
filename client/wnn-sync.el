@@ -4,7 +4,7 @@
 ;; Author: realskk
 ;; URL: https://github.com/realskk/wnn-sync
 ;; SPDX-License-Identifier: GPL-2.0-or-later
-;; Version: 0.13.1
+;; Version: 0.13.2
 ;; Package-Requires: ((emacs "30.1"))
 ;; Keywords: languages, convenience
 ;;
