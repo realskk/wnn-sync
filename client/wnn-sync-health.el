@@ -233,7 +233,14 @@ METRICS accepts counts and remaining=yes/no/unknown only, never word contents."
                   (insert (format "直近の完了辞書: %s / 26、残件: %s\n"
                                   (or (alist-get 'completed record) "不明")
                                   (or (cdr (assoc (alist-get 'remaining record) '(("yes" . "あり（次周期へ）") ("no" . "なし")))) "未確認"))))
-                (when (alist-get 'reason record) (insert (format "直近の停止理由（種別）: %s\n" (alist-get 'reason record))))
+                (when-let* ((reason (alist-get 'reason record)))
+                  (insert (format "直近の停止理由（種別）: %s\n"
+                                  (pcase reason
+                                    ("wnn-sync-frequency-vocabulary-ahead"
+                                     "受信した頻度に必要な語彙が未反映のため、次周期に再照合")
+                                    ("local-inspect-timeout"
+                                     "ローカルjserverの照合が時間切れ。反映記録を保持して回復対象にしました")
+                                    (_ reason)))))
                 (when (alist-get 'report record) (insert (format "詳細記録: %s\n" (alist-get 'report record)))))
               (when (plist-get row :record-condition)
                 (insert (pcase (plist-get row :record-condition)

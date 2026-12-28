@@ -263,6 +263,22 @@
                (get-buffer "*Wnn fixed special pilot*"))
       (wnn-fixed-special-pilot-report t)))))
 
+(defun wnn-fixed-special-pilot--health-reason (result)
+  "Report a known local timeout only for the current pending dictionary."
+  (or (ignore-errors
+        (let* ((last (alist-get 'last_round result))
+               (name (alist-get 'dictionary last))
+               (app (alist-get 'application_result (alist-get 'round last))))
+          (and (equal (alist-get 'error result) "Pending application retained")
+               (stringp name) (equal name (alist-get 'dictionary (alist-get 'current result)))
+               (equal (alist-get 'status app) "retry")
+               (equal (alist-get 'phase app) "await-quiesced-save")
+               (equal (alist-get 'failure_stage app) "open-or-write")
+               (equal (alist-get 'error_type app) "TimeoutError")
+               (equal (alist-get 'error app) "Snapshot helper deadline")
+               "local-inspect-timeout")))
+      (alist-get 'error_type result)))
+
 (defun wnn-fixed-special-pilot--sentinel (process _event)
   (unless (process-live-p process)
     (let* ((job (process-get process 'job))
@@ -308,7 +324,7 @@
            (append (wnn-fixed-special-pilot--backlog result)
             (list (cons 'completed (or (plist-get job :completed) 0))
                  (cons 'words (alist-get 'words result))
-                 (cons 'reason (alist-get 'error_type result))
+                 (cons 'reason (wnn-fixed-special-pilot--health-reason result))
                  (cons 'remaining (cond ((not (equal (plist-get job :status) "done")) "unknown")
                                         ((eq t (alist-get 'cycle_complete result)) "no")
                                         ((eq json-false (alist-get 'cycle_complete result)) "yes")

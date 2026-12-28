@@ -9,6 +9,9 @@
 ;;; Code:
 (require 'wnn-sync-frequency-worker)
 (require 'wnn-sync-frequency-async-http)
+(define-error 'wnn-sync-frequency-vocabulary-ahead
+  "Received frequency requires a newer vocabulary position"
+  'wnn-sync-frequency-review-required)
 (defgroup wnn-sync-frequency-exchange nil "Deferred frequency exchange."
   :group 'wnn-sync-frequency-worker)
 (defcustom wnn-sync-frequency-exchange-batch-size 8
@@ -482,7 +485,13 @@ Validate every word/count before returning any item for journal persistence."
               (wnn-fexchange--schedule run))))
       ((error quit)
        (unless (wnn-fexchange--retry-query run failure)
-         (wnn-fexchange--finish run (if (eq 'quit (car failure)) 'cancelled 'failed) (car failure)))))))
+         (if (and (eq (car failure) 'wnn-sync-frequency-vocabulary-ahead)
+                  (eq (plist-get run :phase) 'write-read)
+                  (not (plist-get run :capability)))
+             (wnn-fexchange--finish run 'interrupted (car failure))
+           (wnn-fexchange--finish run (if (eq 'quit (car failure)) 'cancelled 'failed)
+                                  (if (eq (car failure) 'wnn-sync-frequency-vocabulary-ahead)
+                                      'wnn-sync-frequency-review-required (car failure)))))))))
 
 (defun wnn-sync-frequency-exchange-start
     (identity epoch file lock helper words context-check &optional callback observer writer progress-function)

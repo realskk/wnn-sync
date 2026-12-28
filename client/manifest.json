@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "package_version": "0.14.1",
+  "package_version": "0.14.2",
   "kind": "wnn-sync-unified-client",
   "modules": [
     "wnn-sync-scheduler",
@@ -65,7 +65,7 @@
     "README.md": "8d55f01525400c1a48ba6a95a5fc1d5aca4eee1586d1ac3416d996fbdcf646e6",
     "build-helpers.py": "680b5439b6f1515b9971264ae32cb1fe223a8f2b91ff8118f6cc6b412f60acbb",
     "fixed-frequency-auto-trial.el": "cbb1f618a3d17161696a005536154515ccfa5646c9b5ec372f1651ef5e05d9e2",
-    "fixed-frequency-special-pilot.el": "6f36a1a31de028d5a4d42e532528933bba985a86623d66fec87143a6ec56805c",
+    "fixed-frequency-special-pilot.el": "1d5d6d5d24dbbcc41687646c9f89ce5d7b9274271916038591fe829c6bc2303e",
     "helpers/fixed-frequency/manifest.json": "a5ee3c0c4b391731602b61b994d5db597cf313fb8f53160146918fa617c5c4bb",
     "helpers/fixed-frequency/tools/check-fixed-frequency-live-binding.py": "9683729fde0c3173e52181287b7bd325d4105e55f0ac7e27e2822e456d8e6770",
     "helpers/fixed-frequency/tools/fixed-frequency-application.py": "7a2641950578c9bc6b06fcc62a6e6e8179fa13626ad73e62d7798197af6c4389",
@@ -118,7 +118,7 @@
     "wnn-sync-frequency-auto.el": "32acb0711e4ccab4dfcc657717e6ef1f80dd861690f10d9bb75a33bcdef216dd",
     "wnn-sync-frequency-client.el": "adc0f1ce0b0952af77a110961dd8b6a6e10d460058c5b7d838543c911d4c0e29",
     "wnn-sync-frequency-daily.el": "76a4f90a8728a711ca2abccecbb91341974076ebcaf312205d1f1520092c3259",
-    "wnn-sync-frequency-exchange.el": "93dbaa90cb36e93b1ee63338afda6f4339c3d777bcee538c6c2ca2365068f363",
+    "wnn-sync-frequency-exchange.el": "81b0a317b4e976fb9f64083f94b7d0a8fe551f9c617ecc28c20f44d1d1f6d9f3",
     "wnn-sync-frequency-existing-pilot.el": "c2ab9041dcba14fce0e50d8998c0b9d52258f10c706625abdd81740e21f2e1e4",
     "wnn-sync-frequency-expand.el": "3f85d1705218c8604be3905e2d556b29a245a249c728a26033e63c5c4c679459",
     "wnn-sync-frequency-join-auto.el": "9ed527730ac3b9cabe9ce0f55e3bf3ca97259e3f05fadecb29e30c6dc458588f",
@@ -138,7 +138,7 @@
     "wnn-sync-frequency-protocol.el": "1c5b75b29f1e6d7bafae672653105727a84c2aba7e3c7a4393cbb790eaa7d630",
     "wnn-sync-frequency-recovery-worker.el": "461fc7b1183eecc256fb570276cae008ea74a38519a9f8cc1afa9b2f77b9bdac",
     "wnn-sync-frequency-recovery.el": "e2c7928bd73d171bdadf39f4193affb590fce17094e6a89e14f5c385a199bb65",
-    "wnn-sync-frequency-resume.el": "559ed7c041ec9549788baa943ad896bd142aa2275c9c1f58dc8e4dc61152b688",
+    "wnn-sync-frequency-resume.el": "42ad106c3d7752fe1da801256fc060621b6df3deba08698c683822384dc17897",
     "wnn-sync-frequency-rollout.el": "e425734d79affbbd6706fda5626d19579eb4d5cd33916a42f6c8d805eb4ee721",
     "wnn-sync-frequency-sample.el": "fe776c83d076e56dc0aa7b50749b16443c21fd5c8827865a68dcf63fb9fa6132",
     "wnn-sync-frequency-state.el": "2796de2aa422d9a8e0547fd95f4dc6bc6dcad8dd04519fc5024d0e9f82fa0129",
@@ -147,9 +147,9 @@
     "wnn-sync-frequency-windows-trial.el": "dc00674a4122412e51c7836ba6692954047a8ad6baaf7d2736481455048eabab",
     "wnn-sync-frequency-worker.el": "1e6646fd2521bdcdd81e329a33d2be678efdc11eccdc3ac0c9741ec9a9996c91",
     "wnn-sync-frequency-write.el": "4da6d7bad59f6d77454eca99ceedcb616338c3232abc7932e2335d8321b7433b",
-    "wnn-sync-health.el": "eeb121a1ba41a7f0aeaadb41535975e36b17c4c8b0b401649f6d47eece86046d",
+    "wnn-sync-health.el": "db2f13deb49866cccbf3b83dcd0c83710cec10db90a9306de5496c559477fbd0",
     "wnn-sync-mode-line.el": "4426fa2365d92d55ff0e2ee1c03c6637385d582dc8f6fa92d773b1f29c2ca116",
-    "wnn-sync-pkg.el": "2204debfbc3bfac5752f1ed50c4f3bd7056ecb554096bc43ca3ef9526e0deac7",
+    "wnn-sync-pkg.el": "49e4e459cbc183fa2438c1047af984e53d7fd047ea21377fb949726f7f2d0b84",
     "wnn-sync-runtime.el": "c2c4735f3f61926061b35d63ea40910c79a536653039a03b7c19ff026be9b328",
     "wnn-sync-scheduler.el": "88dc85a414e4aa45ea963e6657107ac097949467ce691a3afb7ae5d163ee6c6f",
     "wnn-sync-setup.el": "333dcef64600f4e8757babd8d96947fc48678028c08a0e19677b8c7af70c0b0f",
@@ -160,7 +160,7 @@
     "wnn-sync-vault.el": "ebf1498bb48dd7967e53bb2ef6043d90e053476b40abb1a83b13fe7204174802",
     "wnn-sync-vocabulary-lock.el": "2b4532989511bd16fe5d7eaf208fae0a6275201d9c0a04cb975ce12335fd4fc1",
     "wnn-sync-word-origin.el": "03e43aa6bc4f3564365898e7355b78f83377f71298a5c0628b5efc3834b51752",
-    "wnn-sync.el": "38f22ed4c138a455a1fb1ecd691575b97763fe98c3391264dd6c17be9a965ba7"
+    "wnn-sync.el": "0c4927dc98866be6759586cf315f9480e281d2caebed8cf658d893673fb4e04d"
   },
   "public_source_preview": true
 }

@@ -45,16 +45,24 @@ Ignore ctime-only changes such as chmod to the existing permissions."
                  (funcall (plist-get job :context-guard)))))
     (error nil)))
 
-(defun wnn-fresume--proof (job word generation &optional common)
+(defun wnn-fresume--proof (job word generation &optional common before-arm)
   "Use one strictly validated vocabulary snapshot while its files are unchanged."
   (let ((item (gethash (wnn-sync-frequency-state--word word) (plist-get job :index))))
     (unless (and item (wnn-fresume--context job)
                  (equal generation (wnn-fproto--get "word_generation" item))
                  (or (null common)
-                     (and (= (plist-get job :position) (wnn-fproto--get "vocabulary_sequence" common))
-                          (equal (plist-get job :epoch) (wnn-fproto--get "epoch_id" common))
+                     (and (equal (plist-get job :epoch) (wnn-fproto--get "epoch_id" common))
                           (= (wnn-fproto--get "common_initial" item) (wnn-fproto--get "initial_frequency" common)))))
       (signal 'wnn-sync-frequency-review-required '("Pinned vocabulary proof changed")))
+    ;; Never relax the equality check. Only the background writer factory
+    ;; may yield to vocabulary sync, before a backend or write exists.
+    (when common
+      (let ((local (plist-get job :position))
+            (remote (wnn-fproto--get "vocabulary_sequence" common)))
+        (unless (equal local remote)
+          (if (and before-arm (integerp local) (integerp remote) (< local remote))
+              (signal 'wnn-sync-frequency-vocabulary-ahead nil)
+            (signal 'wnn-sync-frequency-review-required '("Pinned vocabulary proof changed"))))))
     (list (cons "ready" t) (cons "word_generation" generation))))
 
 (defun wnn-fresume--cursor-key (job)
@@ -271,7 +279,7 @@ FINISHED-FUNCTION receives the job and redacted result at completion."
            (lambda (ticket)
              (let* ((row (wnn-fproto--get "row" ticket)) (word (wnn-fproto--get "word" row))
                     (generation (wnn-fproto--get "word_generation" row)) (common (wnn-fproto--get "common" ticket)))
-               (wnn-fresume--proof job word generation common)
+               (wnn-fresume--proof job word generation common background)
                (wnn-sync-frequency-tamago--backend identity word generation (wnn-fproto--get "entry_id" row)
                                                    (lambda () (wnn-fresume--proof job word generation common)))))
            (lambda (completed) (wnn-fresume--cursor-save job completed)))
