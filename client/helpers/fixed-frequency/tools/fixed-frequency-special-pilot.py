@@ -266,10 +266,14 @@ def request_with_retry(client, operation, body, work, *, wait_idle=lambda:None):
             total=0
             diagnostic=work/'http-diagnostic.json'
             if diagnostic.exists():total=private_json(diagnostic).get('total_retries',0)
-            if transient and attempt<3:total+=1
+            # Rate limiting is a reason to yield the entire cycle. Local
+            # safety checks still gate restoration of the other sync modes.
+            defer=error.code=='http_status' and error.http_status==429
+            if defer:details['max_attempts']=1
+            if transient and not defer and attempt<3:total+=1
             details['total_retries']=total
             atomic(diagnostic,details)
-            if not transient or attempt==3:raise
+            if not transient or defer or attempt==3:raise
             emit('http-retry',operation=operation,attempt=attempt,
                  stage=error.details.get('phase'),cause=error.details.get('cause'))
             # 待機中も親のEOF/期限を確認する。入力復帰時は次のHTTPを延期する。
@@ -449,7 +453,7 @@ def safe_after_read_failure(opened, names, lock, group, proofs):
 def retryable_failure(error):
     if isinstance(error,TransportError):
         return ((error.code=='transport_error' and error.details.get('cause')!='SSLCertVerificationError')
-                or (error.code=='http_status' and error.http_status in (502,503,504)))
+                or (error.code=='http_status' and error.http_status in (408,429,502,503,504)))
     return isinstance(error,(PendingControlApplication,TimeoutError,ConnectionError,InterruptedError,subprocess.TimeoutExpired))
 
 

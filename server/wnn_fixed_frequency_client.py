@@ -279,6 +279,10 @@ class Client:
                 raise TransportError('response_length')
             phase='response_body'
             raw = response.read(MAX_RESPONSE+1)
+            # A bounded read can return early on EOF even with Content-Length.
+            # Discard partial data, including a syntactically valid JSON prefix.
+            if length is not None and len(raw)<int(length):
+                raise TransportError('transport_error',details={'cause':'IncompleteRead'})
             if len(raw)>MAX_RESPONSE or (length is not None and len(raw)!=int(length)):
                 raise TransportError('response_length')
             try:

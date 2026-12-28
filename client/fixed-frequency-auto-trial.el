@@ -57,7 +57,7 @@
              (and (equal (alist-get 'error_type result) "TransportError")
                   (let ((http (alist-get 'http_failure result)))
                     (or (and (equal (alist-get 'code http) "http_status")
-                             (member (alist-get 'http_status http) '(502 503 504)))
+                             (member (alist-get 'http_status http) '(408 429 502 503 504)))
                         (and (equal (alist-get 'code http) "transport_error")
                              (not (equal (alist-get 'cause http) "SSLCertVerificationError"))))))))))
 

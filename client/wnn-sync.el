@@ -4,7 +4,7 @@
 ;; Author: realskk
 ;; URL: https://github.com/realskk/wnn-sync
 ;; SPDX-License-Identifier: GPL-2.0-or-later
-;; Version: 0.14.2
+;; Version: 0.14.3
 ;; Package-Requires: ((emacs "30.1"))
 ;; Keywords: languages, convenience
 ;;
@@ -47,7 +47,7 @@
   "Record and synchronize FreeWnn dictionary operations."
   :group 'applications
   :prefix "wnn-sync-")
-(defconst wnn-sync-version "0.14.2")
+(defconst wnn-sync-version "0.14.3")
 (require 'wnn-sync-vault)
 
 (defvar wnn-sync--async-run nil "Current asynchronous synchronization, if any.")
