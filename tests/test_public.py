@@ -15,6 +15,37 @@ sys.path.insert(0,str(ROOT/'server'))
 
 
 class PublicPackageTests(unittest.TestCase):
+    def test_report_count_does_not_export_history(self):
+        from contextlib import nullcontext
+        from unittest.mock import Mock,patch
+        import sqlite3
+        path=ROOT/'client/helpers/fixed-frequency/tools/fixed-frequency-transfer.py'
+        spec=importlib.util.spec_from_file_location('report_transfer',path)
+        module=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        transfer=Mock()
+        transfer.observation.root=ROOT
+        db=sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        db.execute('CREATE TABLE transfer_requests (body TEXT)')
+        db.executemany('INSERT INTO transfer_requests VALUES (?)',[('not decoded',)]*4121)
+        with patch.object(module.observer_module,'locked',return_value=nullcontext()):
+            transfer._connection.return_value=nullcontext(db)
+            count=module.Transfer.request_count
+            self.assertEqual(count(transfer),4121)
+            busy=sqlite3.OperationalError('busy')
+            busy.sqlite_errorcode=sqlite3.SQLITE_BUSY
+            reader=Mock()
+            transfer._connection.return_value=nullcontext(reader)
+            reader.execute.side_effect=busy
+            self.assertIsNone(count(transfer))
+            reader.execute.side_effect=sqlite3.OperationalError('missing table')
+            with self.assertRaises(sqlite3.OperationalError):
+                count(transfer)
+            transfer._meta.side_effect=busy
+            with self.assertRaises(sqlite3.OperationalError):
+                count(transfer)
+
     def test_client_manifest_matches_all_sources(self):
         root=ROOT/'client';manifest=json.loads((root/'manifest.json').read_text())
         actual={p.relative_to(root).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()

@@ -177,14 +177,16 @@
               (when (plist-get job :catalog)
                 (setq requests 0)
                 (dolist (dictionary (alist-get 'dictionaries result))
-                  (setq requests (+ requests (alist-get 'request_count dictionary)))
+                  (let ((count (alist-get 'request_count dictionary)))
+                    (setq requests (and requests (integerp count) (+ requests count))))
                   (setq rounds (append rounds (alist-get 'rounds dictionary))
                         repeated (append repeated (alist-get 'repeated dictionary))))
                 (when (equal (alist-get 'status result) "done")
                   (insert (format "完了: %s辞書\n" (length (alist-get 'dictionaries result))))))
               (if (equal (alist-get 'status result) "done")
-                  (insert (format "\n共有した語数: %s / 送信記録: %s件\n"
-                                  (alist-get 'words result) requests))
+                  (insert (format "\n共有した語数: %s / 累積送信記録: %s\n"
+                                  (alist-get 'words result)
+                                  (if (integerp requests) (format "%d件" requests) "集計保留")))
                 (insert "\n途中で停止したため最終集計は未完了です。保存済みの記録は保持しています。\n"))
               (let ((failure (alist-get 'http_failure result)) (current (alist-get 'current result)))
                 (when failure

@@ -260,6 +260,19 @@ class Transfer:
                 checkpoint('committed')
                 return {'batches': len(batches), 'requests': requests}
 
+    def request_count(self):
+        """Lifetime report only. Never materialize or truncate the request log."""
+        with observer_module.locked(self.observation.root/'observation.lock'):
+            with self._connection() as connection:
+                self._meta(connection)
+                try:
+                    return connection.execute('SELECT COUNT(*) FROM transfer_requests').fetchone()[0]
+                except sqlite3.OperationalError as exc:
+                    # Only the optional aggregate may be skipped, never identity checks.
+                    if getattr(exc, 'sqlite_errorcode', 0) & 255 in (5, 6):  # BUSY, LOCKED
+                        return None
+                    raise
+
     def requests(self):
         """Bounded test/export view; network delivery and acknowledgements are later."""
         with observer_module.locked(self.observation.root/'observation.lock'):

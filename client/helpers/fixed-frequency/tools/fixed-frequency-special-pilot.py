@@ -420,7 +420,7 @@ def run_dictionary(store, config, password, work, name, binding, lock, group, va
     return dict(status='done',dictionary=name,words=count,rounds=rounds,repeated=repeated,
                 daily_state=str(observer.root),safe_to_restore=True,backup=private_json(backup),
                 participant_id=config['participant_id'],capture_id=config['capture_id'],
-                request_count=len(transfer.requests()),cycle_complete=result['status']=='complete')
+                request_count=transfer.request_count(),cycle_complete=result['status']=='complete')
 
 
 def safe_after_read_failure(opened, names, lock, group, proofs):
