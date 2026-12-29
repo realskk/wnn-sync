@@ -3,7 +3,15 @@
  */
 /* Read-only environment inventory. Never attach dictionaries or save.
  * Default: private high ports only. Local probe build: localhost skk/skkR only. */
+#ifdef __FreeBSD__
+#include <errno.h>
+#include <sys/param.h>
+#include <sys/sysctl.h>
+#include <sys/user.h>
+#include <time.h>
+#else
 #define _POSIX_C_SOURCE 200809L
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -48,7 +56,35 @@ static void mark(const char *phase){
 #else
 #define mark(phase) ((void)0)
 #endif
+#ifdef __FreeBSD__
+/* ps lstart can print "-" without P_INMEM. Read the same kernel field
+ * even for a swapped-out process. Keep the existing C-locale UTC format. */
+static int server_start(const char *arg){
+ char *end;
+ long pid=strtol(arg,&end,10);
+ ck(pid>0 && pid<=INT_MAX && !*end,"invalid pid");
+ int mib[]={CTL_KERN,KERN_PROC,KERN_PROC_PID,(int)pid};
+ struct kinfo_proc kp;
+ size_t n=sizeof kp;
+ if(sysctl(mib,4,&kp,&n,NULL,0)<0){
+  if(errno==EINTR || errno==EAGAIN || errno==ENOMEM)return 3;
+  ck(0,"cannot inspect process");
+ }
+ ck(n==sizeof kp && kp.ki_structsize==(int)sizeof kp && kp.ki_pid==pid &&
+    !strcmp(kp.ki_comm,"jserver"),"unexpected process");
+ time_t start=kp.ki_start.tv_sec;
+ struct tm utc;
+ char stamp[64];
+ ck(start>0 && gmtime_r(&start,&utc) &&
+    strftime(stamp,sizeof stamp,"%a %b %e %T %Y",&utc),"invalid start time");
+ puts(stamp);
+ return 0;
+}
+#endif
 int main(int argc,char **argv){
+#ifdef __FreeBSD__
+ if(argc==3 && !strcmp(argv[1],"--server-start"))return server_start(argv[2]);
+#endif
  ck(argc==4,"endpoint normal reverse required");ck(!strncmp(argv[1],"127.0.0.1:",10),"loopback required");
  char *end;long offset=strtol(argv[1]+10,&end,10);
 #ifdef WNN_METADATA_LOCAL_READ_ONLY

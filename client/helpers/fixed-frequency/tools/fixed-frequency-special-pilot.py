@@ -290,7 +290,7 @@ def failure_report(error, work):
     if isinstance(error,TransportError):
         result['http_failure']=dict(error.details,code=error.code)
         if error.http_status is not None:result['http_failure']['http_status']=error.http_status
-    for filename,key in (('application-result.json','application_result'),('control-result.json','control_result'),('runtime-round.json','last_round'),('runtime-progress.json','current'),('http-diagnostic.json','last_http_failure'),('local-rpc-diagnostic.json','last_local_rpc_failure'),('recovery.json','recovery')):
+    for filename,key in (('server-change.json','server_change'),('application-result.json','application_result'),('control-result.json','control_result'),('runtime-round.json','last_round'),('runtime-progress.json','current'),('http-diagnostic.json','last_http_failure'),('local-rpc-diagnostic.json','last_local_rpc_failure'),('recovery.json','recovery')):
         path=work/filename
         if path.exists():result[key]=private_json(path)
     path=work/'progress.json'
@@ -457,16 +457,17 @@ def retryable_failure(error):
     return isinstance(error,(PendingControlApplication,TimeoutError,ConnectionError,InterruptedError,subprocess.TimeoutExpired))
 
 
-def verified_isolation(error, validate, process, opened, names, lock, group, proofs):
+def verified_isolation(error, validate, process, opened, names, lock, group, proofs, identity=None):
     """Permit other modes to resume only after an independent local audit."""
+    identity = identity or checker.identity
     rejected=isinstance(error,TransportError) and error.code=='http_status' and error.http_status in (401,403)
     if not rejected and not isinstance(error,state_module.initial.core.checkpoint_module.CheckpointReview):
         return None
     try:
         validate()
-        if checker.identity()!=process:return None
+        if identity()!=process:return None
         if not safe_after_read_failure(opened,names,lock,group,proofs):return None
-        if checker.identity()!=process:return None
+        if identity()!=process:return None
     except Exception:
         return None
     return 'authentication' if rejected else 'checkpoint'
@@ -514,7 +515,17 @@ def run(password,work,*,names=('special',),round_limit=8,wait_idle=lambda:None,m
     lock,group=target(root,host)
     emit('compiling')
     compile_helpers(work)
-    process=checker.identity()
+    def server_identity():
+        if sys.platform.startswith('freebsd'):
+            return checker.identity(work/'metadata')
+        return checker.identity()
+    process=server_identity()
+    def verify_server():
+        observed=server_identity()
+        if observed!=process:
+            if sys.platform.startswith('freebsd'):
+                atomic(work/'server-change.json',dict(before=process,after=observed))
+            raise ValueError('jserver generation changed')
     def inventory():
         return inventory_with_retry(work,rows,process)
     binding=inventory()
@@ -528,8 +539,8 @@ def run(password,work,*,names=('special',),round_limit=8,wait_idle=lambda:None,m
             if (identity.parse_stat((proc/str(observed['pid'])/'stat').read_text(),observed['pid'])!=observed['start_ticks']
                     or (proc/'sys/kernel/random/boot_id').read_text().strip()!=observed['boot_id']):
                 raise ValueError('Linux jserver generation changed')
-        elif checker.identity()!=process:
-            raise ValueError('jserver generation changed')
+        else:
+            verify_server()
     data=Path.home()/'.emacs.d/wnn-sync'
     if not maintenance:state_module.prepare(ROOT/host,data)
     store=state_module.Store(data,config,body_compatibilities=compatible_bodies)
@@ -547,7 +558,7 @@ def run(password,work,*,names=('special',),round_limit=8,wait_idle=lambda:None,m
             recovery=recover_catalog(store,config,work,names,binding,lock,group,validate)
             if recovery_only:
                 validate()
-                if checker.identity()!=process:raise ValueError('jserver generation changed before recovery check')
+                verify_server()
                 if not safe_after_read_failure(opened_all,names,lock,group,proofs):
                     raise ValueError('Recovery is not terminal; journals retained')
                 return dict(status='done',host=host,recovery_only=True,safe_to_restore=True,
@@ -566,11 +577,11 @@ def run(password,work,*,names=('special',),round_limit=8,wait_idle=lambda:None,m
                 if rotation:rotation.completed(name)
                 atomic(work/'progress.json',dict(status='running',host=host,completed=results))
             validate()
-            if checker.identity()!=process:raise ValueError('jserver generation changed before final check')
+            verify_server()
             bindings.verify_files(proofs)
         except BaseException as error:
             if maintenance and not recovery_only:
-                isolated=verified_isolation(error,validate,process,opened_all,names,lock,group,proofs)
+                isolated=verified_isolation(error,validate,process,opened_all,names,lock,group,proofs,server_identity)
                 if isolated:
                     result=failure_report(error,work)
                     result.update(safe_to_restore=True,isolated=isolated,same_server=True,

@@ -39,7 +39,7 @@ def verify():
             raise ValueError('Bundle content differs')
 
 
-def identity():
+def identity(metadata=None):
     helper = load('wnn-server-identity')
     if sys.platform.startswith('freebsd'):
         context = os.environ.copy()
@@ -54,10 +54,22 @@ def identity():
                 or rows[0][5] not in ('127.0.0.1:22273','*:22273')):
             raise ValueError('Known jserver listener required')
         pid = int(rows[0][2])
-        started = subprocess.run(['ps','-p',str(pid),'-o','lstart='],env=context,
-                                 capture_output=True,text=True,check=True,timeout=5).stdout.strip()
-        if not started:
-            raise ValueError('Process start time required')
+        # Daily workers have a verified native helper. Standalone checks
+        # can run before compilation and must never accept ps placeholders.
+        command = ([str(metadata), '--server-start', str(pid)] if metadata is not None
+                   else ['ps','-p',str(pid),'-o','lstart='])
+        result = subprocess.run(command,env=context,capture_output=True,text=True,timeout=5)
+        if metadata is not None and result.returncode == 3:
+            raise OSError('Temporary jserver start time lookup failure')
+        result.check_returncode()
+        started = result.stdout.strip()
+        if started in ('', '-'):
+            raise OSError('jserver start time unavailable')
+        if len(started) != 24 or not started.isascii() or not started.isprintable():
+            raise ValueError('Invalid jserver start time')
+        # Parse the numeric part independently of the Python process locale.
+        month = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split().index(started[4:7])+1
+        time.strptime(str(month)+started[7:], '%m %d %H:%M:%S %Y')
         return dict(platform='freebsd', pid=pid, started=started, address=rows[0][5])
     if sys.platform.startswith('linux'):
         result = subprocess.run(['ps','-C','jserver','-o','pid='],capture_output=True,text=True,check=True,timeout=5)
