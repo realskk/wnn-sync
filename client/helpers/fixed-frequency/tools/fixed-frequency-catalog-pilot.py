@@ -40,6 +40,10 @@ class Control:
             elif line==b'resume':self.paused=False
             else:raise ValueError('Unknown parent control command')
 
+    def idle_now(self):
+        self.check()
+        return not self.paused
+
     def wait_idle(self):
         self.check()
         notified=False
@@ -63,7 +67,7 @@ def main(*, maintenance=False):
         for row in config['dictionaries']:
             if row['dictionary']!='special':names.append(row['dictionary'])
         if len(names)!=26:raise ValueError('Exactly 26 enrolled dictionaries required')
-        result,timing=pilot.measured(lambda:pilot.run(password,work,names=tuple(names),round_limit=1 if maintenance else 1024,wait_idle=control.wait_idle,maintenance=maintenance))
+        result,timing=pilot.measured(lambda:pilot.run(password,work,names=tuple(names),round_limit=1 if maintenance else 1024,wait_idle=control.wait_idle,maintenance=maintenance,idle_now=control.idle_now))
         result['timing']=timing
     except BaseException as error:
         result=pilot.failure_report(error,work)

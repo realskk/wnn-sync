@@ -161,7 +161,7 @@
                           (plist-get job :http-cause) (plist-get job :http-attempt))))
         (when (plist-get job :maintenance)
           (insert (if (plist-get job :daily)
-                      "通常の定期同期です。各辞書一回で区切り、残件は次の周期へ保持します。\n"
+                      "通常の定期同期です。送信待ちが多い辞書はアイドル中に最大3回追加処理し、残件は次の周期へ保持します。\n"
                     "通常一巡の試験です。各辞書一回で区切り、残件は次回へ保持します。\n")))
         (insert (if (plist-get job :daily)
                     "アイドル条件を満たすと開始し、以後も既存タイマーから定期起動します。\n"

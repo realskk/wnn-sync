@@ -342,8 +342,27 @@ def configured_controls(store, config, name, opened, transport):
     return controls
 
 
+class CatchUp:
+    """Share a soft time budget across dictionaries. Never interrupt a write."""
+    per_dictionary = 3
+
+    def __init__(self, idle_now):
+        self.idle_now = idle_now
+        self.remaining = 6
+        self.seconds = 20.0
+
+    def allow(self, result, elapsed):
+        # Only expand a fully committed page with actual outbound progress.
+        # An incomplete application, held word or failed request is not a cue to retry.
+        return (self.remaining > 0 and elapsed <= min(8.0, self.seconds)
+                and self.seconds > 0 and result.get('phase') == 'complete'
+                and result.get('status') == 'incomplete'
+                and result.get('sent') == 8 and result.get('send_remaining', 0) > 0
+                and self.idle_now())
+
+
 def run_dictionary(store, config, password, work, name, binding, lock, group, validate,
-                   *, round_limit=8, wait_idle=lambda:None, maintenance=False):
+                   *, round_limit=8, wait_idle=lambda:None, maintenance=False, catch_up=None):
     transport=Transport(bindings.selection(binding,name),work/'saved-snapshot',work/'scanner',validate,cancel=cancel)
     opened=store.open_attested(name,work/'scanner',lock,binding,transport,target_group=group)
     observer=opened['observer'];transfer=opened['transfer'];join=opened['join']
@@ -381,8 +400,15 @@ def run_dictionary(store, config, password, work, name, binding, lock, group, va
             raise PendingControlApplication('Pending control intent needs local recovery')
     rounds=[]
     # 有限回だけ実行。残件・通信失敗時は同じ通常記録から次回再開する。
-    for index in range(round_limit):
-        wait_idle();emit('round',dictionary=name,number=index+1)
+    expand = maintenance and catch_up is not None
+    for index in range(1 + catch_up.per_dictionary if expand else round_limit):
+        if expand and index:
+            if not catch_up.allow(result,timing['wall_seconds']):break
+            catch_up.remaining -= 1
+            extra_start=time.monotonic()
+        else:
+            wait_idle()
+        emit('round',dictionary=name,number=index+1)
         atomic(work/'runtime-progress.json',dict(dictionary=name,round=index+1,phase='initial-receive',
                initial_complete=False,initial_cursor=join._database()['cursor']))
         cleaner=state_module.initial.core.checkpoint_module.Checkpoint(transfer)
@@ -398,7 +424,11 @@ def run_dictionary(store, config, password, work, name, binding, lock, group, va
         atomic(work/'runtime-round.json',dict(dictionary=name,round=result,timing=timing))
         rounds.append(dict(initial=initial,round=result,timing=timing))
         require_control_recovery(result)
-        if maintenance or (result['status']=='complete' and initial['complete']):break
+        if expand and index:
+            catch_up.seconds -= time.monotonic()-extra_start
+        if maintenance:
+            if not expand or index == catch_up.per_dictionary:break
+        elif result['status']=='complete' and initial['complete']:break
     else:raise OSError('Bounded pilot needs another run')
     repeated=[]
     for index in range(0 if maintenance else 2):
@@ -497,7 +527,7 @@ class CatalogRotation:
         atomic(self.path,dict(version=1,profile=self.key,next=self.next))
 
 
-def run(password,work,*,names=('special',),round_limit=8,wait_idle=lambda:None,maintenance=False,recovery_only=False):
+def run(password,work,*,names=('special',),round_limit=8,wait_idle=lambda:None,maintenance=False,recovery_only=False,idle_now=None):
     if recovery_only and not maintenance:raise ValueError('Recovery-only requires existing enrollment')
     host=socket.gethostname()
     config=private_json(PROFILE_ROOT/host/'profile.json')
@@ -568,11 +598,12 @@ def run(password,work,*,names=('special',),round_limit=8,wait_idle=lambda:None,m
                 key=hashlib.sha256(state_module.initial.obs.encoded(state_module.identity(config))).hexdigest()
                 rotation=CatalogRotation(store.root,key,names)
             ordered=rotation.order() if rotation else names
+            catch_up=CatchUp(idle_now) if DAILY and maintenance and idle_now is not None else None
             for name in ordered:
                 wait_idle()
                 emit('dictionary',dictionary=name,completed=len(results),total=len(names))
                 result=run_dictionary(store,config,password,work,name,binding,lock,group,validate,
-                                      round_limit=round_limit,wait_idle=wait_idle,maintenance=maintenance)
+                                      round_limit=round_limit,wait_idle=wait_idle,maintenance=maintenance,catch_up=catch_up)
                 results.append(result)
                 if rotation:rotation.completed(name)
                 atomic(work/'progress.json',dict(status='running',host=host,completed=results))
